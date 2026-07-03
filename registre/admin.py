@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.conf import settings
 from django.utils.html import format_html
 from django.template.loader import render_to_string
-
+from django.shortcuts import get_object_or_404
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.admin import UserAdmin, GroupAdmin
 
@@ -20,7 +20,7 @@ from .models import (
     CertificatCelibat, CertificatNonDeces,
     CertificatNonDivorce, CertificatNonRemariage,
     CertificatNonSeparationCorps, CertificatVie,
-    ActeMariage
+    ActeMariage, ActeDeces
 )
 
 class ActeNaissanceAdmin(admin.ModelAdmin):
@@ -50,7 +50,7 @@ class ActeNaissanceAdmin(admin.ModelAdmin):
             'classes': ('collapse',),
             'fields': (
                 'date_mariage', 'conjoint_mariage', 'dissolution_mariage', 
-                'date_deces', 'lieu_deces'
+                'date_deces', 'lieu_deces', 'mention_mariage'
             )
         }),
     )
@@ -213,6 +213,43 @@ class CertificatNonDecesAdmin(admin.ModelAdmin):
     list_display = ('numero_certificat', 'nom_defunt', 'date_etablissement', 'bouton_imprimer'); search_fields = ('numero_certificat', 'nom_defunt')
     def bouton_imprimer(self, obj): return format_html('<a href="{}" target="_blank" style="background: #17a2b8; color: white; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-size: 11px; font-weight: bold;">🖨️ Imprimer</a>', f"/admin/certificat_non_deces/{obj.id}/imprimer/")
 
+@admin.register(ActeDeces)
+class ActeDecesAdmin(admin.ModelAdmin):
+    list_display = ('numero_registre', 'nom_defunt', 'prenoms_defunt', 'date_deces', 'boutons_impression_deces')
+
+    def boutons_impression_deces(self, obj):
+        url = f"/admin/registre/actedeces/{obj.id}/imprimer/"
+        return format_html(
+            '<a href="{}" target="_blank" style="background: #6c757d; color: white; padding: 4px 8px; border-radius: 3px; text-decoration: none;">🖨️ Imprimer</a>',
+            url
+        )
+    boutons_impression_deces.short_description = "Actions"
+
+    def get_urls(self):
+        from django.urls import path
+        urls = super().get_urls()
+        custom_urls = [
+            path('<int:pk>/imprimer/', self.imprimer_deces, name='imprimer-deces'),
+        ]
+        return custom_urls + urls
+
+    def imprimer_deces(self, request, pk):
+        d = get_object_or_404(ActeDeces, pk=pk)
+        s = d.structure
+        
+        # Génération du QR Code sécurisé
+        data = f"DECES: {d.nom_defunt} {d.prenoms_defunt} | N°: {d.numero_registre} | {d.date_deces}"
+        qr = qrcode.QRCode(version=1, box_size=10, border=5)
+        qr.add_data(data)
+        qr.make(fit=True)
+        img = qr.make_image(fill_color="black", back_color="white")
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+        qr_base64 = base64.b64encode(buffer.getvalue()).decode()
+
+        return HttpResponse(render_to_string('registre/deces_print.html', {
+            'd': d, 's': s, 'qr_base64': qr_base64
+        }))
 
 class CustomAdminSite(admin.AdminSite):
     site_header = "Administration de l'État Civil"
@@ -365,3 +402,4 @@ custom_admin_site.register(CertificatResidence, CertificatResidenceAdmin); custo
 custom_admin_site.register(CertificatNonDivorce, CertificatNonDivorceAdmin); custom_admin_site.register(CertificatNonRemariage, CertificatNonRemariageAdmin)
 custom_admin_site.register(CertificatNonSeparationCorps, CertificatNonSeparationCorpsAdmin); custom_admin_site.register(CertificatVie, CertificatVieAdmin)
 custom_admin_site.register(CertificatNonDeces, CertificatNonDecesAdmin)
+custom_admin_site.register(ActeDeces, ActeDecesAdmin)

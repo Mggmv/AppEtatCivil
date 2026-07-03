@@ -156,6 +156,14 @@
             </div>
         </div>
 
+ 	<!-- MENTION EN VUE DE MARIAGE : sans cadre et positionnée avant la ligne -->
+    	{% if acte.mention_mariage %}
+    	<div style="margin: 1px 0; text-align: center; font-size: 14px; font-weight: bold; width: 100%;">
+        DÉLIVRÉ EN VUE DE MARIAGE
+    	</div>
+    	{% endif %}
+
+
         <div class="separateur-mentions"></div>
         
         <div class="zone-inferieure">

@@ -42,6 +42,73 @@ class CertificatResidence(models.Model):
     def __str__(self):
         return f"Certificat N°{self.numero_certificat} - {self.nom} {self.prenoms}"
 
+class ActeDeces(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.CASCADE, verbose_name="Centre d'État Civil")
+    numero_registre = models.CharField(max_length=50, verbose_name="N° Acte")
+    annee_registre = models.IntegerField(verbose_name="Année du registre")
+    date_declaration = models.DateField(verbose_name="Date de déclaration")
+    
+    # Informations sur le défunt
+    nom_defunt = models.CharField(max_length=150, verbose_name="Nom du défunt")
+    prenoms_defunt = models.CharField(max_length=150, verbose_name="Prénoms du défunt")
+    date_deces = models.DateField(verbose_name="Date du décès")
+    heure_deces = models.TimeField(verbose_name="Heure du décès")
+    lieu_deces = models.CharField(max_length=200, verbose_name="Lieu du décès")
+    
+    date_naissance_defunt = models.CharField(max_length=100, verbose_name="Date de naissance (ou 'Vers')")
+    lieu_naissance_defunt = models.CharField(max_length=200, verbose_name="Lieu de naissance")
+    profession_defunt = models.CharField(max_length=100, verbose_name="Profession")
+    sexe = models.CharField(max_length=1, choices=[('M', 'Masculin'), ('F', 'Féminin')], default='M', verbose_name="Sexe")
+    
+    nom_pere = models.CharField(max_length=150, verbose_name="Nom du père", blank=True, null=True)
+    nom_mere = models.CharField(max_length=150, verbose_name="Nom de la mère", blank=True, null=True)
+    
+    class Meta:
+        verbose_name = "Acte de décès"
+
+    @property
+    def date_deces_lettres(self):
+        if not self.date_deces:
+            return ""
+        
+        mois_fr = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+        
+        jour = self.date_deces.day
+        mois = mois_fr[self.date_deces.month - 1]
+        annee = self.date_deces.year
+        
+        jour_str = "premier" if jour == 1 else str(jour) # Traduction stricte du premier jour
+        
+        # Astuce simple pour remplacer "mille" par "mil" dans les années 1000/2000
+        annee_str = str(annee)
+        # Vous pouvez utiliser une librairie comme num2words ici si vous l'avez,
+        # puis faire : annee_str = num2words(annee, lang='fr').replace("mille", "mil")
+        
+        # Sans num2words, voici une substitution de base pour les dates courantes :
+        if 1900 <= annee < 2000:
+            reste = annee - 1900
+            annee_str = f"mil neuf cent {reste}" # Simplifié
+        elif 2000 <= annee < 2100:
+            reste = annee - 2000
+            annee_str = f"deux mil {reste}" if reste > 0 else "deux mil"
+            
+        return f"{jour_str} {mois} {annee_str}"
+
+    @property
+    def heure_deces_lettres(self):
+        if not self.heure_deces:
+            return ""
+        # Implémentez ici la logique num2words pour l'heure de la même façon
+        heure = self.heure_deces.hour
+        minute = self.heure_deces.minute
+        
+        heure_str = f"{heure} heures" # À remplacer par num2words si disponible
+        if minute > 0:
+            heure_str += f" {minute}"
+            
+        return heure_str
+
+
 # ==========================================
 # ACTE DE NAISSANCE
 # ==========================================
@@ -84,6 +151,8 @@ class ActeNaissance(models.Model):
     dissolution_mariage = models.CharField(max_length=150, verbose_name="Date de dissolution du mariage", blank=True, null=True)
     date_deces = models.CharField(max_length=150, verbose_name="Date de décès", blank=True, null=True)
     lieu_deces = models.CharField(max_length=200, verbose_name="Lieu de décès", blank=True, null=True)
+    mention_mariage = models.BooleanField(default=False, verbose_name="Mention 'En vue de mariage'")
+
     
     transcription_justice = models.TextField(verbose_name="Transcription de décision de justice", blank=True, null=True)
     nom_sous_prefet = models.CharField(max_length=150, verbose_name="Nom et Prénoms du Sous-préfet", blank=True, null=True, help_text="Ex: TRA Bi Bah Albert")
