@@ -38,7 +38,7 @@
             width: 30%; border-right: 1.5px solid black; padding-right: 15px; margin-right: 15px;
             display: flex; flex-direction: column; height: fit-content;
         }
-        .acte-num { font-weight: bold; font-size: 14pt; margin-bottom: 10px; }
+        .acte-num { font-weight: bold; font-size: 10pt; margin-bottom: 10px; }
         .naissance-de { font-size: 14pt; line-height: 1.2; margin-bottom: 20px; }
         
         .mentions-texte, .mention-item { 
@@ -98,7 +98,7 @@
 
         <div class="colonnes-container">
             <div class="col-gauche">
-                <div class="acte-num">Acte n° {{ a.numero_registre }}</div>
+                <div class="acte-num">Acte n° {{ a.numero_registre }} du {{ a.date_declaration|date:'d/m/Y' }}</div>
                 <div class="naissance-de">
                     Naissance de :<br>
                     <strong>
@@ -136,6 +136,7 @@
                                 Décédé(e) le <strong>{{ a.date_deces }}</strong> à <strong>{{ a.lieu_deces }}</strong>
                             </div>
                         {% endif %}
+
                     </div>
                 {% endif %}
             </div>
@@ -150,7 +151,10 @@
                 <table class="table-transcription">
                     <tr><td class="td-num">1.</td><td class="td-label">Le</td><td class="td-valeur">{{ a.infos_naissance_lettres }}</td></tr>
                     <tr><td class="td-num">2.</td><td class="td-label">à</td><td class="td-valeur">{% if a.heure_naissance %}{{ a.heure_naissance_lettres }}{% else %}................................................{% endif %}</td></tr>
+                    
+                    <!-- CORRECTION : Suppression du filtre |upper pour conserver le mode de saisie -->
                     <tr><td class="td-num">3.</td><td class="td-label">est né(e) à</td><td class="td-valeur">{% if a.lieu_naissance and a.lieu_naissance != "None" %}{{ a.lieu_naissance }}{% else %}................................................{% endif %}</td></tr>
+                    
                     <tr><td class="td-num">4.</td><td class="td-label">sous-préfecture de</td><td class="td-valeur">{{ s.sous_prefecture|title }}</td></tr>
                     <tr><td class="td-num">5.</td><td class="td-label">l'enfant</td><td class="td-valeur">
                         {% if a.prenoms_enfant and a.prenoms_enfant != 'None' and a.prenoms_enfant != 'none' %}
@@ -175,9 +179,24 @@
                     
                     <tr><td class="td-num">17.</td><td class="td-label">dressé le</td><td class="td-valeur">{% if a.date_declaration %}{{ a.date_declaration_lettres }}{% else %}................................................{% endif %}</td></tr>
                     <tr><td class="td-num">18.</td><td class="td-label">à</td><td class="td-valeur">................................................</td></tr>
-                    <tr><td class="td-num">19.</td><td class="td-label">sur la déclaration de</td><td class="td-valeur">................................................</td></tr>
+                    
+                    <!-- CORRECTION : Ajout du déclarant (Ligne 19) -->
+                    <tr>
+                        <td class="td-num"><span style="text-decoration: underline;">19</span>.</td>
+                        <td class="td-label">sur la déclaration de</td>
+                        <td class="td-valeur">
+                            {% if a.declarant %}
+                                {{ a.declarant|upper }}
+                            {% else %}
+                                ................................................
+                            {% endif %}
+                        </td>
+                    </tr>
+                    
                     <tr><td class="td-num">20.</td><td class="td-label">reçue en langue</td><td class="td-valeur">................................................</td></tr>
                     <tr><td class="td-num">21.</td><td class="td-label">avec l'assistance de</td><td class="td-valeur">................................................</td></tr>
+                    
+                    <!-- CORRECTION : Ajout du nom de l'officier qui a créé l'acte (Ligne 22) -->
                     <tr>
                         <td class="td-num">22.</td>
                         <td colspan="2">Par Nous, <strong>{% if a.nom_officier_creation and a.nom_officier_creation != 'None' %}{{ a.nom_officier_creation|upper }}{% else %}................................................{% endif %}</strong>, Officier de l'état civil.</td>
@@ -185,16 +204,24 @@
                     
                     <tr><td class="td-num">23.</td><td colspan="2">Lecture faite, et le déclarant invité à lire l'acte.</td></tr>
                     <tr><td class="td-num">24.</td><td colspan="2">L'acte ayant été traduit par l'interprète.</td></tr>
-                    <tr><td class="td-num">25.</td><td colspan="2" style="padding-bottom: 5px;">Nous avons signé avec le déclarant.</td></tr>
+                    
+                    <!-- CORRECTION : Ajout des signataires (Ligne 25) -->
+                    <tr>
+                        <td class="td-num">25.</td>
+                        <td colspan="2" style="padding-bottom: 5px;">
+                            Nous avons signé  
+                            <strong>
+                            {% if a.signataires %}
+                                {{ a.signataires }}
+                            {% else %}
+                                <span style="letter-spacing: 2px;">......................................................................</span>
+                            {% endif %}
+                            </strong>
+                        </td>
+                    </tr>
                 </table>
 
-                {% if a.mention_mariage %}
-                <div style="margin: 5px 0; padding: 10px; text-align: center; font-size: 16pt; font-weight: bold;">
-                    DÉLIVRÉ EN VUE DE MARIAGE
-                </div>
-                {% endif %}
-
-                <div class="texte-certification" style="border-top: 1px solid #000; padding-top: 15px;">
+                <div class="texte-certification">
                     Pour copie certifiée conforme, par nous, <strong>{% if a.nom_sous_prefet and a.nom_sous_prefet != 'None' %}{{ a.nom_sous_prefet|upper }}{% else %}................................................{% endif %}</strong>,<br>
                     Sous-préfet, Officier d’état civil de la Circonscription Administrative de {{ s.sous_prefecture|upper }}.
                 </div>

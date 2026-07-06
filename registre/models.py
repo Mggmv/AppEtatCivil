@@ -1,7 +1,11 @@
+import re
+import datetime
 from django.db import models
-from num2words import num2words
-import re # Ajouté pour lire automatiquement les années dans le texte libre
+from django.contrib.auth.models import User
 
+# ==========================================
+# 1. STRUCTURES ET SÉCURITÉ
+# ==========================================
 class Structure(models.Model):
     region = models.CharField(max_length=100, verbose_name="Région", null=True, blank=True, help_text="Ex: DU CAVALLY")
     prefecture = models.CharField(max_length=100, verbose_name="Département / Préfecture")
@@ -15,7 +19,24 @@ class Structure(models.Model):
     def __str__(self):
         return f"{self.prefecture} > {self.sous_prefecture} > {self.nom_centre}"
 
+class AgentProfil(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profil', verbose_name="Utilisateur")
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, verbose_name="Structure d'affectation")
+    telephone = models.CharField(max_length=15, blank=True, null=True, verbose_name="Téléphone de l'agent")
+
+    class Meta:
+        verbose_name = "Profil Agent"
+        verbose_name_plural = "Profils Agents"
+
+    def __str__(self):
+        return f"Agent : {self.user.username} - {self.structure.sous_prefecture}"
+
+
+# ==========================================
+# 2. CERTIFICATS
+# ==========================================
 class CertificatResidence(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro de Registre", unique=True)
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     
@@ -30,7 +51,6 @@ class CertificatResidence(models.Model):
     piece_identite = models.CharField(max_length=100, verbose_name="Pièce d'identité (Type et N°)", help_text="Ex: CNI (CC) : BF. 38400...")
     adresse_locale = models.CharField(max_length=200, verbose_name="Adresse / Quartier")
 
-    # --- NOUVEAUX CHAMPS AJOUTÉS ---
     nom_pere = models.CharField(max_length=150, verbose_name="Fils/Fille de (Nom du père)", null=True, blank=True)
     nom_mere = models.CharField(max_length=150, verbose_name="et de (Nom de la mère)", null=True, blank=True)
     resident_depuis = models.CharField(max_length=4, verbose_name="Résident depuis (Année)", help_text="Ex: 2020", null=True, blank=True)
@@ -42,211 +62,8 @@ class CertificatResidence(models.Model):
     def __str__(self):
         return f"Certificat N°{self.numero_certificat} - {self.nom} {self.prenoms}"
 
-class ActeDeces(models.Model):
-    structure = models.ForeignKey(Structure, on_delete=models.CASCADE, verbose_name="Centre d'État Civil")
-    numero_registre = models.CharField(max_length=50, verbose_name="N° Acte")
-    annee_registre = models.IntegerField(verbose_name="Année du registre")
-    date_declaration = models.DateField(verbose_name="Date de déclaration")
-    
-    # Informations sur le défunt
-    nom_defunt = models.CharField(max_length=150, verbose_name="Nom du défunt")
-    prenoms_defunt = models.CharField(max_length=150, verbose_name="Prénoms du défunt")
-    date_deces = models.DateField(verbose_name="Date du décès")
-    heure_deces = models.TimeField(verbose_name="Heure du décès")
-    lieu_deces = models.CharField(max_length=200, verbose_name="Lieu du décès")
-    
-    date_naissance_defunt = models.CharField(max_length=100, verbose_name="Date de naissance (ou 'Vers')")
-    lieu_naissance_defunt = models.CharField(max_length=200, verbose_name="Lieu de naissance")
-    profession_defunt = models.CharField(max_length=100, verbose_name="Profession")
-    sexe = models.CharField(max_length=1, choices=[('M', 'Masculin'), ('F', 'Féminin')], default='M', verbose_name="Sexe")
-    
-    nom_pere = models.CharField(max_length=150, verbose_name="Nom du père", blank=True, null=True)
-    nom_mere = models.CharField(max_length=150, verbose_name="Nom de la mère", blank=True, null=True)
-    
-    class Meta:
-        verbose_name = "Acte de décès"
-
-    @property
-    def date_deces_lettres(self):
-        if not self.date_deces:
-            return ""
-        
-        mois_fr = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
-        
-        jour = self.date_deces.day
-        mois = mois_fr[self.date_deces.month - 1]
-        annee = self.date_deces.year
-        
-        jour_str = "premier" if jour == 1 else str(jour) # Traduction stricte du premier jour
-        
-        # Astuce simple pour remplacer "mille" par "mil" dans les années 1000/2000
-        annee_str = str(annee)
-        # Vous pouvez utiliser une librairie comme num2words ici si vous l'avez,
-        # puis faire : annee_str = num2words(annee, lang='fr').replace("mille", "mil")
-        
-        # Sans num2words, voici une substitution de base pour les dates courantes :
-        if 1900 <= annee < 2000:
-            reste = annee - 1900
-            annee_str = f"mil neuf cent {reste}" # Simplifié
-        elif 2000 <= annee < 2100:
-            reste = annee - 2000
-            annee_str = f"deux mil {reste}" if reste > 0 else "deux mil"
-            
-        return f"{jour_str} {mois} {annee_str}"
-
-    @property
-    def heure_deces_lettres(self):
-        if not self.heure_deces:
-            return ""
-        # Implémentez ici la logique num2words pour l'heure de la même façon
-        heure = self.heure_deces.hour
-        minute = self.heure_deces.minute
-        
-        heure_str = f"{heure} heures" # À remplacer par num2words si disponible
-        if minute > 0:
-            heure_str += f" {minute}"
-            
-        return heure_str
-
-
-# ==========================================
-# ACTE DE NAISSANCE
-# ==========================================
-class ActeNaissance(models.Model):
-    # 1. L'ENFANT ET LE REGISTRE
-    structure = models.ForeignKey('Structure', on_delete=models.CASCADE, null=True, blank=True, verbose_name="Structure d'état civil")
-    numero_registre = models.CharField(max_length=50, verbose_name="N° de l'acte")
-    annee_registre = models.CharField(max_length=4, verbose_name="Année du registre")
-    date_declaration = models.DateField(verbose_name="Date de declaration", null=True, blank=True)
-
-    nom_enfant = models.CharField(max_length=150, verbose_name="Nom de l'enfant")
-    
-    # MODIFICATION : Prénoms facultatifs
-    prenoms_enfant = models.CharField(max_length=200, verbose_name="Prénoms de l'enfant", blank=True, null=True)
-    
-    sexe = models.CharField(max_length=10, choices=[('M', 'Masculin'), ('F', 'Féminin')], verbose_name="Sexe")
-    
-    # MODIFICATION : Date de naissance en champ texte libre
-    date_naissance = models.CharField(max_length=150, verbose_name="Date de naissance (ou Année)", blank=True, null=True, help_text="Ex: 12/05/2004 ou 2004")
-    
-    heure_naissance = models.TimeField(verbose_name="Heure de naissance", null=True, blank=True)
-    lieu_naissance = models.CharField(max_length=200, verbose_name="Lieu de naissance")
-
-    # 2. FILIATION (PÈRE ET MÈRE)
-    nom_pere = models.CharField(max_length=200, verbose_name="Nom et prénoms du père", blank=True, null=True)
-    date_naissance_pere = models.CharField(max_length=150, verbose_name="Né le/vers (Père)", blank=True, null=True)
-    profession_pere = models.CharField(max_length=150, verbose_name="Profession du père", blank=True, null=True)
-    domicile_pere = models.CharField(max_length=200, verbose_name="Domicilié à (Père)", blank=True, null=True)
-    nationalite_pere = models.CharField(max_length=100, verbose_name="Nationalité du père", default="Ivoirienne", blank=True, null=True)
-
-    nom_mere = models.CharField(max_length=200, verbose_name="Nom et prénoms de la mère", blank=True, null=True)
-    date_naissance_mere = models.CharField(max_length=150, verbose_name="Née le/vers (Mère)", blank=True, null=True)
-    profession_mere = models.CharField(max_length=150, verbose_name="Profession de la mère", blank=True, null=True)
-    domicile_mere = models.CharField(max_length=200, verbose_name="Domiciliée à (Mère)", blank=True, null=True)
-    nationalite_mere = models.CharField(max_length=100, verbose_name="Nationalité de la mère", default="Ivoirienne", blank=True, null=True)
-
-    # 3. MENTIONS ÉVENTUELLES ET JUSTICE
-    date_mariage = models.CharField(max_length=150, verbose_name="Date de mariage", blank=True, null=True)
-    conjoint_mariage = models.CharField(max_length=200, verbose_name="Conjoint(e)", blank=True, null=True)
-    dissolution_mariage = models.CharField(max_length=150, verbose_name="Date de dissolution du mariage", blank=True, null=True)
-    date_deces = models.CharField(max_length=150, verbose_name="Date de décès", blank=True, null=True)
-    lieu_deces = models.CharField(max_length=200, verbose_name="Lieu de décès", blank=True, null=True)
-    mention_mariage = models.BooleanField(default=False, verbose_name="Mention 'En vue de mariage'")
-
-    
-    transcription_justice = models.TextField(verbose_name="Transcription de décision de justice", blank=True, null=True)
-    nom_sous_prefet = models.CharField(max_length=150, verbose_name="Nom et Prénoms du Sous-préfet", blank=True, null=True, help_text="Ex: TRA Bi Bah Albert")
-    nom_officier_creation = models.CharField(max_length=150, blank=True, null=True, verbose_name="Officier d'état civil (Créateur de l'acte)")
-
-
-    class Meta:
-        verbose_name = "Acte de Naissance"
-        verbose_name_plural = "Actes de Naissance"
-
-    def __str__(self):
-        pr = self.prenoms_enfant if self.prenoms_enfant else ""
-        return f"Acte N°{self.numero_registre} - {self.nom_enfant} {pr}"
-
-    # ==========================================
-    # FONCTIONS DE CONVERSION EN LETTRES
-    # ==========================================
-    
-    @property
-    def infos_naissance_lettres(self):
-        if not self.date_naissance:
-            return ""
-            
-        valeur = str(self.date_naissance).strip()
-        from num2words import num2words
-        jours = ["premier", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", 
-                 "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", 
-                 "dix-neuf", "vingt", "vingt et un", "vingt-deux", "vingt-trois", "vingt-quatre", 
-                 "vingt-cinq", "vingt-six", "vingt-sept", "vingt-huit", "vingt-neuf", "trente", "trente et un"]
-        mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
-        
-        try:
-            if '-' in valeur and len(valeur.split('-')) == 3:
-                parts = valeur.split('-')
-                y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-                annee_lettres = num2words(y, lang='fr').replace('mille', 'mil')
-                return f"{jours[d-1]} {mois[m-1]} {annee_lettres}"
-
-            elif '/' in valeur and len(valeur.split('/')) == 3:
-                parts = valeur.split('/')
-                d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
-                annee_lettres = num2words(y, lang='fr').replace('mille', 'mil')
-                return f"{jours[d-1]} {mois[m-1]} {annee_lettres}"
-
-            match = re.search(r'\b(19|20)\d{2}\b', valeur)
-            if match:
-                y = int(match.group())
-                annee_lettres = num2words(y, lang='fr').replace('mille', 'mil')
-                return annee_lettres
-
-        except Exception:
-            pass
-
-        return valeur 
-
-    @property
-    def date_declaration_lettres(self):
-        if not self.date_declaration:
-            return ""
-        if isinstance(self.date_declaration, str):
-            return self.date_declaration
-
-        from num2words import num2words
-        jours = ["premier", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", 
-                 "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", 
-                 "dix-neuf", "vingt", "vingt et un", "vingt-deux", "vingt-trois", "vingt-quatre", 
-                 "vingt-cinq", "vingt-six", "vingt-sept", "vingt-huit", "vingt-neuf", "trente", "trente et un"]
-        mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
-        
-        d = self.date_declaration
-        annee_lettres = num2words(d.year, lang='fr').replace('mille', 'mil')
-        return f"{jours[d.day-1]} {mois[d.month-1]} {annee_lettres}"
-
-    @property
-    def heure_naissance_lettres(self):
-        if not self.heure_naissance:
-            return ""
-        if isinstance(self.heure_naissance, str):
-            return self.heure_naissance
-        
-        from num2words import num2words
-        h = self.heure_naissance.hour
-        m = self.heure_naissance.minute
-        
-        if h == 0 and m == 0:
-            return "minuit"
-        elif h == 12 and m == 0:
-            return "midi"
-        
-        heure_str = "minuit" if h == 0 else "midi" if h == 12 else f"{num2words(h, lang='fr')} heure{'s' if h > 1 else ''}"
-        minute_str = "" if m == 0 else f" {num2words(m, lang='fr')} minute{'s' if m > 1 else ''}"
-        return f"{heure_str}{minute_str}"
-
 class CertificatCelibat(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", help_text="Ex: 012 RC/D.TLP/ SP-TLP")
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet)")
@@ -270,6 +87,7 @@ class CertificatCelibat(models.Model):
         return f"Certificat N°{self.numero_certificat} - {self.nom_prenoms}"
 
 class CertificatNonDeces(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", help_text="Ex: 2023/______/SP-TLP")
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet)")
@@ -297,6 +115,7 @@ class CertificatNonDeces(models.Model):
         return f"N°{self.numero_certificat} - Défunt: {self.nom_defunt}"
 
 class CertificatNonDivorce(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", blank=True, null=True)
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet)")
@@ -320,6 +139,7 @@ class CertificatNonDivorce(models.Model):
         return f"Non Divorce - {self.nom_prenoms}"
 
 class CertificatNonRemariage(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", blank=True, null=True)
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet)")
@@ -343,6 +163,7 @@ class CertificatNonRemariage(models.Model):
         return f"Non Remariage - {self.nom_prenoms}"
 
 class CertificatNonSeparationCorps(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", blank=True, null=True)
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet)")
@@ -366,6 +187,7 @@ class CertificatNonSeparationCorps(models.Model):
         return f"Non Séparation - {self.nom_prenoms}"
 
 class CertificatVie(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", blank=True, null=True)
     date_etablissement = models.DateField(verbose_name="Date d'établissement")
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet)")
@@ -388,7 +210,175 @@ class CertificatVie(models.Model):
     def __str__(self):
         return f"Certificat de Vie - {self.nom_prenoms}"
 
+
+# ==========================================
+# 3. ACTES (NAISSANCE, DÉCÈS, MARIAGE)
+# ==========================================
+class ActeNaissance(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
+    numero_registre = models.CharField(max_length=50, verbose_name="N° de l'acte")
+    annee_registre = models.CharField(max_length=4, verbose_name="Année du registre")
+    date_declaration = models.DateField(verbose_name="Date de declaration", null=True, blank=True)
+
+    nom_enfant = models.CharField(max_length=150, verbose_name="Nom de l'enfant")
+    prenoms_enfant = models.CharField(max_length=200, verbose_name="Prénoms de l'enfant", blank=True, null=True)
+    sexe = models.CharField(max_length=10, choices=[('M', 'Masculin'), ('F', 'Féminin')], verbose_name="Sexe")
+    date_naissance = models.CharField(max_length=150, verbose_name="Date de naissance (ou Année)", blank=True, null=True, help_text="Ex: 12/05/2004 ou 2004")
+    heure_naissance = models.TimeField(verbose_name="Heure de naissance", null=True, blank=True)
+    lieu_naissance = models.CharField(max_length=200, verbose_name="Lieu de naissance")
+
+    nom_pere = models.CharField(max_length=200, verbose_name="Nom et prénoms du père", blank=True, null=True)
+    date_naissance_pere = models.CharField(max_length=150, verbose_name="Né le/vers (Père)", blank=True, null=True)
+    profession_pere = models.CharField(max_length=150, verbose_name="Profession du père", blank=True, null=True)
+    domicile_pere = models.CharField(max_length=200, verbose_name="Domicilié à (Père)", blank=True, null=True)
+    nationalite_pere = models.CharField(max_length=100, verbose_name="Nationalité du père", default="Ivoirienne", blank=True, null=True)
+
+    nom_mere = models.CharField(max_length=200, verbose_name="Nom et prénoms de la mère", blank=True, null=True)
+    date_naissance_mere = models.CharField(max_length=150, verbose_name="Née le/vers (Mère)", blank=True, null=True)
+    profession_mere = models.CharField(max_length=150, verbose_name="Profession de la mère", blank=True, null=True)
+    domicile_mere = models.CharField(max_length=200, verbose_name="Domiciliée à (Mère)", blank=True, null=True)
+    nationalite_mere = models.CharField(max_length=100, verbose_name="Nationalité de la mère", default="Ivoirienne", blank=True, null=True)
+
+    date_mariage = models.CharField(max_length=150, verbose_name="Date de mariage", blank=True, null=True)
+    conjoint_mariage = models.CharField(max_length=200, verbose_name="Conjoint(e)", blank=True, null=True)
+    dissolution_mariage = models.CharField(max_length=150, verbose_name="Date de dissolution du mariage", blank=True, null=True)
+    date_deces = models.CharField(max_length=150, verbose_name="Date de décès", blank=True, null=True)
+    lieu_deces = models.CharField(max_length=200, verbose_name="Lieu de décès", blank=True, null=True)
+    mention_mariage = models.BooleanField(default=False, verbose_name="Mention 'En vue de mariage'")
+
+    declarant = models.CharField(max_length=255, blank=True, null=True, verbose_name="19. Sur la déclaration de (Déclarant)")
+    signataires = models.CharField(max_length=255, blank=True, null=True, verbose_name="25/26. Nous avons signé (Signataires)")
+    
+    transcription_justice = models.TextField(verbose_name="Transcription de décision de justice", blank=True, null=True)
+    nom_sous_prefet = models.CharField(max_length=150, verbose_name="Nom et Prénoms du Sous-préfet", blank=True, null=True, help_text="Ex: TRA Bi Bah Albert")
+    nom_officier_creation = models.CharField(max_length=150, blank=True, null=True, verbose_name="Officier d'état civil (Créateur de l'acte)")
+
+    class Meta:
+        verbose_name = "Acte de Naissance"
+        verbose_name_plural = "Actes de Naissance"
+
+    def __str__(self):
+        pr = self.prenoms_enfant if self.prenoms_enfant else ""
+        return f"Acte N°{self.numero_registre} - {self.nom_enfant} {pr}"
+
+    @property
+    def infos_naissance_lettres(self):
+        if not self.date_naissance:
+            return ""
+        valeur = str(self.date_naissance).strip()
+        try:
+            from num2words import num2words
+            jours = ["premier", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", 
+                     "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", 
+                     "dix-neuf", "vingt", "vingt et un", "vingt-deux", "vingt-trois", "vingt-quatre", 
+                     "vingt-cinq", "vingt-six", "vingt-sept", "vingt-huit", "vingt-neuf", "trente", "trente et un"]
+            mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+            
+            if '-' in valeur and len(valeur.split('-')) == 3:
+                parts = valeur.split('-')
+                y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+                annee_lettres = num2words(y, lang='fr').replace('mille', 'mil')
+                return f"{jours[d-1]} {mois[m-1]} {annee_lettres}"
+            elif '/' in valeur and len(valeur.split('/')) == 3:
+                parts = valeur.split('/')
+                d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
+                annee_lettres = num2words(y, lang='fr').replace('mille', 'mil')
+                return f"{jours[d-1]} {mois[m-1]} {annee_lettres}"
+
+            match = re.search(r'\b(19|20)\d{2}\b', valeur)
+            if match:
+                y = int(match.group())
+                return num2words(y, lang='fr').replace('mille', 'mil')
+        except Exception:
+            pass
+        return valeur 
+
+    @property
+    def date_declaration_lettres(self):
+        if not self.date_declaration: return ""
+        if isinstance(self.date_declaration, str): return self.date_declaration
+        try:
+            from num2words import num2words
+            jours = ["premier", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", 
+                     "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", 
+                     "dix-neuf", "vingt", "vingt et un", "vingt-deux", "vingt-trois", "vingt-quatre", 
+                     "vingt-cinq", "vingt-six", "vingt-sept", "vingt-huit", "vingt-neuf", "trente", "trente et un"]
+            mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+            d = self.date_declaration
+            annee_lettres = num2words(d.year, lang='fr').replace('mille', 'mil')
+            return f"{jours[d.day-1]} {mois[d.month-1]} {annee_lettres}"
+        except: return str(self.date_declaration)
+
+    @property
+    def heure_naissance_lettres(self):
+        if not self.heure_naissance: return ""
+        if isinstance(self.heure_naissance, str): return self.heure_naissance
+        try:
+            from num2words import num2words
+            h, m = self.heure_naissance.hour, self.heure_naissance.minute
+            if h == 0 and m == 0: return "minuit"
+            elif h == 12 and m == 0: return "midi"
+            heure_str = "minuit" if h == 0 else "midi" if h == 12 else f"{num2words(h, lang='fr')} heure{'s' if h > 1 else ''}"
+            minute_str = "" if m == 0 else f" {num2words(m, lang='fr')} minute{'s' if m > 1 else ''}"
+            return f"{heure_str}{minute_str}"
+        except: return str(self.heure_naissance)
+
+class ActeDeces(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Centre d'État Civil")
+    numero_registre = models.CharField(max_length=50, verbose_name="N° Acte")
+    annee_registre = models.IntegerField(verbose_name="Année du registre")
+    date_declaration = models.DateField(verbose_name="Date de déclaration")
+    
+    nom_defunt = models.CharField(max_length=150, verbose_name="Nom du défunt")
+    prenoms_defunt = models.CharField(max_length=150, verbose_name="Prénoms du défunt")
+    date_deces = models.DateField(verbose_name="Date du décès")
+    heure_deces = models.TimeField(verbose_name="Heure du décès")
+    lieu_deces = models.CharField(max_length=200, verbose_name="Lieu du décès")
+    
+    date_naissance_defunt = models.CharField(max_length=100, verbose_name="Date de naissance (ou 'Vers')")
+    lieu_naissance_defunt = models.CharField(max_length=200, verbose_name="Lieu de naissance")
+    profession_defunt = models.CharField(max_length=100, verbose_name="Profession")
+    sexe = models.CharField(max_length=1, choices=[('M', 'Masculin'), ('F', 'Féminin')], default='M', verbose_name="Sexe")
+    
+    nom_pere = models.CharField(max_length=150, verbose_name="Nom du père", blank=True, null=True)
+    nom_mere = models.CharField(max_length=150, verbose_name="Nom de la mère", blank=True, null=True)
+    
+    class Meta:
+        verbose_name = "Acte de décès"
+
+    @property
+    def date_deces_lettres(self):
+        if not self.date_deces: return ""
+        mois_fr = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+        jour, mois, annee = self.date_deces.day, mois_fr[self.date_deces.month - 1], self.date_deces.year
+        jour_str = "premier" if jour == 1 else str(jour)
+        try:
+            from num2words import num2words
+            if jour > 1: jour_str = num2words(jour, lang='fr')
+            annee_str = num2words(annee, lang='fr').replace("mille", "mil")
+        except:
+            annee_str = str(annee)
+            if 1900 <= annee < 2000: annee_str = f"mil neuf cent {annee - 1900}"
+            elif 2000 <= annee < 2100:
+                reste = annee - 2000
+                annee_str = f"deux mil {reste}" if reste > 0 else "deux mil"
+        return f"{jour_str} {mois} {annee_str}"
+
+    @property
+    def heure_deces_lettres(self):
+        if not self.heure_deces: return ""
+        try:
+            from num2words import num2words
+            heure = num2words(self.heure_deces.hour, lang='fr')
+            minute = num2words(self.heure_deces.minute, lang='fr') if self.heure_deces.minute > 0 else ""
+            return f"{heure} heures {minute}".strip()
+        except:
+            heure_str = f"{self.heure_deces.hour} heures"
+            if self.heure_deces.minute > 0: heure_str += f" {self.heure_deces.minute}"
+            return heure_str
+
 class ActeMariage(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_registre = models.CharField(max_length=50, verbose_name="N° de l'acte")
     annee_registre = models.CharField(max_length=4, verbose_name="Année du registre")
     date_mariage = models.DateField(verbose_name="Date du mariage")
@@ -396,7 +386,7 @@ class ActeMariage(models.Model):
     nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier d'état civil")
 
     nom_prenoms_epoux = models.CharField(max_length=255, verbose_name="Nom et Prénoms de l'Époux")
-    date_naissance_epoux = models.CharField(max_length=150, verbose_name="Né le / Vers", help_text="Ex: Vers 1920 ou 12/05/1980")
+    date_naissance_epoux = models.CharField(max_length=150, verbose_name="Né le / Vers")
     lieu_naissance_epoux = models.CharField(max_length=150, verbose_name="À (Lieu de naissance)")
     nationalite_epoux = models.CharField(max_length=100, verbose_name="Nationalité de l'époux", default="Ivoirienne")
     pere_epoux = models.CharField(max_length=150, verbose_name="Fils de (Père)")
@@ -426,15 +416,15 @@ class ActeMariage(models.Model):
 
     @property
     def date_mariage_lettres(self):
-        if not self.date_mariage:
-            return ""
-        from num2words import num2words
-        jours = ["premier", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", 
-                 "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", 
-                 "dix-neuf", "vingt", "vingt et un", "vingt-deux", "vingt-trois", "vingt-quatre", 
-                 "vingt-cinq", "vingt-six", "vingt-sept", "vingt-huit", "vingt-neuf", "trente", "trente et un"]
-        mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
-        
-        d = self.date_mariage
-        annee_lettres = num2words(d.year, lang='fr').replace('mille', 'mil')
-        return f"{jours[d.day-1]} {mois[d.month-1]} {annee_lettres}"
+        if not self.date_mariage: return ""
+        try:
+            from num2words import num2words
+            jours = ["premier", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", 
+                     "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", 
+                     "dix-neuf", "vingt", "vingt et un", "vingt-deux", "vingt-trois", "vingt-quatre", 
+                     "vingt-cinq", "vingt-six", "vingt-sept", "vingt-huit", "vingt-neuf", "trente", "trente et un"]
+            mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+            d = self.date_mariage
+            annee_lettres = num2words(d.year, lang='fr').replace('mille', 'mil')
+            return f"{jours[d.day-1]} {mois[d.month-1]} {annee_lettres}"
+        except: return str(self.date_mariage)
