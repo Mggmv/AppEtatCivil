@@ -11,6 +11,66 @@ from io import BytesIO
 import csv
 from django.http import HttpResponse
 
+from django.shortcuts import render
+from .models import ActeNaissance
+
+def verification_publique_acte(request):
+    context = {}
+    
+    if request.method == 'POST':
+        # On récupère le numéro complet saisi par l'utilisateur
+        numero_complet = request.POST.get('numero', '')
+        annee = request.POST.get('annee')
+        date_naiss = request.POST.get('date_naissance')
+
+        # Extraction intelligente du numéro :
+        # Si l'utilisateur tape "126 du 28/12/2026", le système isole "126"
+        numero_db = numero_complet.strip()
+        if " du " in numero_complet.lower():
+            numero_db = numero_complet.lower().split(" du ")[0].strip()
+
+        try:
+            # Recherche stricte sur les 3 critères avec le numéro extrait
+            acte = ActeNaissance.objects.get(
+                numero_registre=numero_db, 
+                annee_registre=annee, 
+                date_naissance=date_naiss
+            )
+            
+            # Masquage du nom (Exemple: KOUASSI -> K******)
+            nom_masque = acte.nom_enfant[0] + "*" * (len(acte.nom_enfant) - 1) if acte.nom_enfant else ""
+            
+            # Masquage des prénoms
+            prenom_masque = ""
+            if acte.prenoms_enfant:
+                mots_prenom = acte.prenoms_enfant.split()
+                prenoms_masques_liste = [mot[0] + "*" * (len(mot) - 1) for mot in mots_prenom]
+                prenom_masque = " ".join(prenoms_masques_liste)
+
+            context = {
+                'statut': 'trouve',
+                'message': '✅ ACTE AUTHENTIQUE',
+                'identite_masquee': f"{nom_masque} {prenom_masque}",
+                'centre': acte.structure.sous_prefecture,
+                'numero_complet': numero_complet, # On réaffiche le numéro complet tapé
+                'annee': annee
+            }
+
+        except ActeNaissance.DoesNotExist:
+            context = {
+                'statut': 'introuvable',
+                'message': '❌ ACTE INTROUVABLE OU INFORMATIONS INCORRECTES',
+                'details': "Vérifiez que le numéro complet, l'année et la date de naissance correspondent exactement au document."
+            }
+        except ActeNaissance.MultipleObjectsReturned:
+            context = {
+                'statut': 'erreur',
+                'message': '⚠️ ERREUR SYSTÈME : Plusieurs actes correspondent. Veuillez contacter la mairie.'
+            }
+
+    return render(request, 'publique/verification.html', context)
+
+
 def home(request):
     return render(request, 'registre/home.html')
 

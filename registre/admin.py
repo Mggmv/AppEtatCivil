@@ -28,7 +28,7 @@ from .models import (
 class AgentProfilInline(admin.StackedInline):
     model = AgentProfil
     can_delete = False
-    verbose_name_plural = 'Affectation de la structure'
+    verbose_name_plural = 'Affectation de la structure principale'
 
 class CustomUserAdmin(UserAdmin):
     inlines = (AgentProfilInline, )
@@ -38,29 +38,40 @@ admin.site.register(User, CustomUserAdmin)
 admin.site.register(Structure)
 
 # ==========================================
-# MIXIN DE SÉCURITÉ MULTI-TENANT
+# MIXIN DE SÉCURITÉ MULTI-TENANT (AVEC CHOIX DU CENTRE)
 # ==========================================
 class MultiTenantAdminMixin:
     """
-    Ce Mixin gère automatiquement la sécurité :
-    - Il cache le champ 'structure' à la saisie.
-    - Il l'attribue automatiquement lors de la création en fonction du profil de l'agent.
-    - Il filtre les affichages pour que l'agent ne voie que les actes de sa propre structure.
+    Ce Mixin gère la sécurité par Sous-Préfecture :
+    - Il filtre la liste déroulante "structure" pour que l'agent ne voie que les centres de sa SP.
+    - Il filtre le tableau pour n'afficher que les actes de la sous-préfecture.
     """
-    exclude = ('structure',)
+    
+    # 1. Filtrage de la liste déroulante des centres
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "structure":
+            if not request.user.is_superuser and hasattr(request.user, 'profil'):
+                sous_pref_agent = request.user.profil.structure.sous_prefecture
+                kwargs["queryset"] = Structure.objects.filter(sous_prefecture=sous_pref_agent)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
+    # 2. Vérification de sécurité à la sauvegarde
     def save_model(self, request, obj, form, change):
-        if not change:
-            if hasattr(request.user, 'profil'):
+        if hasattr(request.user, 'profil') and not request.user.is_superuser:
+            sous_pref_agent = request.user.profil.structure.sous_prefecture
+            # Si l'agent tente de forcer une structure hors de sa sous-préfecture, on bloque et on remet sa structure par défaut
+            if obj.structure and obj.structure.sous_prefecture != sous_pref_agent:
                 obj.structure = request.user.profil.structure
         super().save_model(request, obj, form, change)
 
+    # 3. Autorise l'agent à voir tous les actes de sa sous-préfecture
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         if request.user.is_superuser:
             return qs
         if hasattr(request.user, 'profil'):
-            return qs.filter(structure=request.user.profil.structure)
+            sous_pref_agent = request.user.profil.structure.sous_prefecture
+            return qs.filter(structure__sous_prefecture=sous_pref_agent)
         return qs.none()
 
 
@@ -71,10 +82,10 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_registre', 'nom_enfant', 'prenoms_enfant', 'date_naissance', 'sexe', 'date_declaration', 'boutons_impression')
     list_filter = ('structure', 'annee_registre', 'sexe')
     
-    # Le champ 'structure' a été retiré des fields
     fieldsets = (
         ('1. L\'ENFANT ET LE REGISTRE', {
             'fields': (
+                'structure', # L'agent pourra choisir le centre ici
                 'numero_registre', 'annee_registre', 'date_declaration',
                 'nom_enfant', 'prenoms_enfant', 'sexe', 'date_naissance', 'heure_naissance', 'lieu_naissance',
                 'transcription_justice', 'nom_officier_creation', 'nom_sous_prefet', 'declarant', 'signataires'
@@ -124,7 +135,6 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
         return super().changelist_view(request, extra_context=extra_context)
 
     def get_queryset(self, request):
-        # On appelle le filtre multi-tenant de base
         qs = super().get_queryset(request)
         search_data = getattr(request, 'my_custom_search', {})
         q_reference = search_data.get('q_reference', '')
@@ -198,7 +208,7 @@ class ActeMariageAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_registre', 'nom_prenoms_epoux', 'nom_prenoms_epouse', 'date_mariage', 'bouton_imprimer')
     search_fields = ('numero_registre', 'nom_prenoms_epoux', 'nom_prenoms_epouse')
     fieldsets = (
-        ('1. INFORMATIONS DU REGISTRE', {'fields': ('numero_registre', 'annee_registre', 'date_mariage', 'date_etablissement', 'nom_officier')}),
+        ('1. INFORMATIONS DU REGISTRE', {'fields': ('structure', 'numero_registre', 'annee_registre', 'date_mariage', 'date_etablissement', 'nom_officier')}),
         ('2. L\'ÉPOUX (LE MARI)', {'fields': ('nom_prenoms_epoux', 'date_naissance_epoux', 'lieu_naissance_epoux', 'nationalite_epoux', 'pere_epoux', 'nationalite_pere_epoux', 'mere_epoux', 'nationalite_mere_epoux', 'domicile_parents_epoux')}),
         ('3. L\'ÉPOUSE (LA FEMME)', {'fields': ('nom_prenoms_epouse', 'date_naissance_epouse', 'lieu_naissance_epouse', 'nationalite_epouse', 'pere_epouse', 'nationalite_pere_epouse', 'mere_epouse', 'nationalite_mere_epouse', 'domicile_parents_epouse')}),
         ('4. MENTIONS MARGINALES', {'classes': ('collapse',), 'fields': ('mentions_marginales',)}),
@@ -209,6 +219,22 @@ class ActeMariageAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
 @admin.register(ActeDeces)
 class ActeDecesAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_registre', 'nom_defunt', 'prenoms_defunt', 'date_deces', 'boutons_impression_deces')
+    
+    fieldsets = (
+        ('1. INFORMATIONS DU DÉCÈS ET REGISTRE', {
+            'fields': (
+                'structure',
+                'numero_registre', 'annee_registre', 'date_declaration',
+                'nom_defunt', 'prenoms_defunt', 'sexe', 'date_deces', 'heure_deces', 'lieu_deces'
+            )
+        }),
+        ('2. INFORMATIONS DU DÉFUNT', {
+            'fields': (
+                'date_naissance_defunt', 'lieu_naissance_defunt', 'profession_defunt',
+                'nom_pere', 'nom_mere'
+            )
+        }),
+    )
 
     def boutons_impression_deces(self, obj):
         url = f"/admin/registre/actedeces/{obj.id}/imprimer/"
@@ -272,15 +298,15 @@ class CustomAdminSite(admin.AdminSite):
     index_title = "Tableau de Bord Central"
 
     def index(self, request, extra_context=None):
-        # Affichage selon les droits
         if request.user.is_superuser:
             structure = Structure.objects.first()
             qs_naissances = ActeNaissance.objects.all()
             qs_mariages = ActeMariage.objects.all()
         elif hasattr(request.user, 'profil'):
+            sous_pref_agent = request.user.profil.structure.sous_prefecture
             structure = request.user.profil.structure
-            qs_naissances = ActeNaissance.objects.filter(structure=structure)
-            qs_mariages = ActeMariage.objects.filter(structure=structure)
+            qs_naissances = ActeNaissance.objects.filter(structure__sous_prefecture=sous_pref_agent)
+            qs_mariages = ActeMariage.objects.filter(structure__sous_prefecture=sous_pref_agent)
         else:
             structure = None
             qs_naissances = ActeNaissance.objects.none()
@@ -326,7 +352,6 @@ class CustomAdminSite(admin.AdminSite):
                 
                 compteur_ajouts = 0; compteur_doublons = 0; is_old_format = len(header) < 15
                 
-                # Affectation structure
                 agent_structure = None
                 if not request.user.is_superuser and hasattr(request.user, 'profil'):
                     agent_structure = request.user.profil.structure
@@ -366,7 +391,6 @@ class CustomAdminSite(admin.AdminSite):
             except Exception as e: messages.error(request, f"Erreur : {str(e)}"); return redirect('admin:import_naissances')
         return render(request, 'admin/import_csv.html')
 
-    # MODIFICATION : Toutes ces fonctions lient la structure de l'objet (s = a.structure)
     def imprimer_copie_integrale(self, request, pk):
         a = get_object_or_404(ActeNaissance, pk=pk); s = a.structure
         qr = self.generer_qr_code("COPIE INTÉGRALE", a.numero_registre, f"{a.nom_enfant} {a.prenoms_enfant}" if a.prenoms_enfant else f"{a.nom_enfant}", timezone.now().strftime('%d/%m/%Y'), s.sous_prefecture if s else '')
@@ -381,7 +405,8 @@ class CustomAdminSite(admin.AdminSite):
         annee = request.GET.get('annee', str(timezone.now().year))
         
         if not request.user.is_superuser and hasattr(request.user, 'profil'):
-            actes = ActeNaissance.objects.filter(annee_registre=annee, structure=request.user.profil.structure).order_by('numero_registre')
+            sous_pref_agent = request.user.profil.structure.sous_prefecture
+            actes = ActeNaissance.objects.filter(annee_registre=annee, structure__sous_prefecture=sous_pref_agent).order_by('numero_registre')
             structure = request.user.profil.structure
         else:
             actes = ActeNaissance.objects.filter(annee_registre=annee).order_by('numero_registre')
@@ -445,6 +470,4 @@ custom_admin_site.register(CertificatResidence, CertificatResidenceAdmin); custo
 custom_admin_site.register(CertificatNonDivorce, CertificatNonDivorceAdmin); custom_admin_site.register(CertificatNonRemariage, CertificatNonRemariageAdmin)
 custom_admin_site.register(CertificatNonSeparationCorps, CertificatNonSeparationCorpsAdmin); custom_admin_site.register(CertificatVie, CertificatVieAdmin)
 custom_admin_site.register(CertificatNonDeces, CertificatNonDecesAdmin)
-# ActeDeces a déjà été assigné avec le décorateur plus haut, mais s'il n'est pas vu par custom_admin_site, on peut l'ajouter :
-# On retire le décorateur du haut et on l'enregistre ici
 custom_admin_site.register(ActeDeces, ActeDecesAdmin)
