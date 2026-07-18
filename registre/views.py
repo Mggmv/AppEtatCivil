@@ -1,5 +1,8 @@
 from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
+from django.http import HttpResponse
+
 from .models import ActeNaissance, CertificatResidence, Structure
 
 # Imports pour le QR Code
@@ -9,63 +12,67 @@ from io import BytesIO
 
 # Imports pour export EXCEL
 import csv
-from django.http import HttpResponse
 
-from django.shortcuts import render
-from .models import ActeNaissance
 
 def verification_publique_acte(request):
     context = {}
     
     if request.method == 'POST':
-        # On récupère le numéro complet saisi par l'utilisateur
         numero_complet = request.POST.get('numero', '')
-        annee = request.POST.get('annee')
-        date_naiss = request.POST.get('date_naissance')
+        annee = request.POST.get('annee', '')
+        date_naiss = request.POST.get('date_naissance', '')
 
-        # Extraction intelligente du numéro :
-        # Si l'utilisateur tape "126 du 28/12/2026", le système isole "126"
         numero_db = numero_complet.strip()
         if " du " in numero_complet.lower():
             numero_db = numero_complet.lower().split(" du ")[0].strip()
 
+        date_naiss_fr = date_naiss
+        if date_naiss and "-" in date_naiss:
+            try:
+                an, mois, jour = date_naiss.split("-")
+                date_naiss_fr = f"{jour}/{mois}/{an}"
+            except ValueError:
+                pass
+
         try:
-            # Recherche stricte sur les 3 critères avec le numéro extrait
-            acte = ActeNaissance.objects.get(
-                numero_registre=numero_db, 
-                annee_registre=annee, 
-                date_naissance=date_naiss
-            )
-            
-            # Masquage du nom (Exemple: KOUASSI -> K******)
-            nom_masque = acte.nom_enfant[0] + "*" * (len(acte.nom_enfant) - 1) if acte.nom_enfant else ""
-            
-            # Masquage des prénoms
-            prenom_masque = ""
-            if acte.prenoms_enfant:
-                mots_prenom = acte.prenoms_enfant.split()
-                prenoms_masques_liste = [mot[0] + "*" * (len(mot) - 1) for mot in mots_prenom]
-                prenom_masque = " ".join(prenoms_masques_liste)
+            acte = ActeNaissance.objects.filter(
+                Q(numero_registre__iexact=numero_db) | Q(numero_registre__iexact=numero_complet.strip()),
+                annee_registre=annee
+            ).filter(
+                Q(date_naissance__icontains=date_naiss) | Q(date_naissance__icontains=date_naiss_fr)
+            ).first()
 
-            context = {
-                'statut': 'trouve',
-                'message': '✅ ACTE AUTHENTIQUE',
-                'identite_masquee': f"{nom_masque} {prenom_masque}",
-                'centre': acte.structure.sous_prefecture,
-                'numero_complet': numero_complet, # On réaffiche le numéro complet tapé
-                'annee': annee
-            }
+            if acte:
+                nom_masque = acte.nom_enfant[0] + "*" * (len(acte.nom_enfant) - 1) if acte.nom_enfant else ""
+                
+                prenom_masque = ""
+                if acte.prenoms_enfant:
+                    mots_prenom = acte.prenoms_enfant.split()
+                    prenoms_masques_liste = [mot[0] + "*" * (len(mot) - 1) for mot in mots_prenom]
+                    prenom_masque = " ".join(prenoms_masques_liste)
 
-        except ActeNaissance.DoesNotExist:
-            context = {
-                'statut': 'introuvable',
-                'message': '❌ ACTE INTROUVABLE OU INFORMATIONS INCORRECTES',
-                'details': "Vérifiez que le numéro complet, l'année et la date de naissance correspondent exactement au document."
-            }
-        except ActeNaissance.MultipleObjectsReturned:
+                nom_centre = acte.structure.nom_centre if hasattr(acte.structure, 'nom_centre') else acte.structure.sous_prefecture
+
+                context = {
+                    'statut': 'trouve',
+                    'message': '✅ ACTE AUTHENTIQUE',
+                    'identite_masquee': f"{nom_masque} {prenom_masque}",
+                    'centre': nom_centre,
+                    'numero_complet': numero_complet, 
+                    'annee': annee
+                }
+            else:
+                context = {
+                    'statut': 'introuvable',
+                    'message': '❌ ACTE INTROUVABLE OU INFORMATIONS INCORRECTES',
+                    'details': "Assurez-vous que le numéro, l'année et la date de naissance sont exactement ceux inscrits sur le document."
+                }
+
+        except Exception as e:
             context = {
                 'statut': 'erreur',
-                'message': '⚠️ ERREUR SYSTÈME : Plusieurs actes correspondent. Veuillez contacter la mairie.'
+                'message': '⚠️ ERREUR SYSTÈME',
+                'details': "Une erreur est survenue lors de la vérification. Veuillez réessayer."
             }
 
     return render(request, 'publique/verification.html', context)

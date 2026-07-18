@@ -79,13 +79,25 @@ class MultiTenantAdminMixin:
 # 2. ADMINISTRATION DES ACTES ET CERTIFICATS
 # ==========================================
 class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
-    list_display = ('numero_registre', 'nom_enfant', 'prenoms_enfant', 'date_naissance', 'sexe', 'date_declaration', 'boutons_impression')
+    list_display = ('numero_complet_display', 'nom_enfant', 'prenoms_enfant', 'date_naissance', 'sexe', 'date_declaration', 'boutons_impression')
     list_filter = ('structure', 'annee_registre', 'sexe')
+    search_fields = ('numero_registre', 'nom_enfant', 'prenoms_enfant', 'date_naissance', 'nom_mere')
     
+    @admin.display(description='N° de l\'acte (Complet)', ordering='numero_registre')
+    def numero_complet_display(self, obj):
+        # Affiche le numéro complet avec la date de déclaration
+        if obj.date_declaration:
+            if hasattr(obj.date_declaration, 'strftime'):
+                date_str = obj.date_declaration.strftime('%d/%m/%Y')
+            else:
+                date_str = str(obj.date_declaration)
+            return f"{obj.numero_registre} du {date_str}"
+        return str(obj.numero_registre)
+
     fieldsets = (
         ('1. L\'ENFANT ET LE REGISTRE', {
             'fields': (
-                'structure', # L'agent pourra choisir le centre ici
+                'structure', 
                 'numero_registre', 'annee_registre', 'date_declaration',
                 'nom_enfant', 'prenoms_enfant', 'sexe', 'date_naissance', 'heure_naissance', 'lieu_naissance',
                 'transcription_justice', 'nom_officier_creation', 'nom_sous_prefet', 'declarant', 'signataires'
@@ -118,55 +130,14 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
         )
     boutons_impression.short_description = "Actions"
 
-    def changelist_view(self, request, extra_context=None):
-        extra_context = extra_context or {}
-        custom_params = ['q_reference', 'q_nom', 'q_prenoms', 'q_date', 'q_mere']
-        request.my_custom_search = {}
-        mutable_get = request.GET.copy()
-        
-        for param in custom_params:
-            val = request.GET.get(param, '')
-            extra_context[param] = val
-            request.my_custom_search[param] = val
-            if param in mutable_get:
-                del mutable_get[param]
-                
-        request.GET = mutable_get
-        return super().changelist_view(request, extra_context=extra_context)
-
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        search_data = getattr(request, 'my_custom_search', {})
-        q_reference = search_data.get('q_reference', '')
-        q_nom = search_data.get('q_nom', '')
-        q_prenoms = search_data.get('q_prenoms', '')
-        q_date = search_data.get('q_date', '')
-        q_mere = search_data.get('q_mere', '')
-
-        if not any([q_reference, q_nom, q_prenoms, q_date, q_mere]): 
-            return qs.order_by('-id')
-
-        if q_reference:
-            q_reference = q_reference.strip().lower()
-            if " du " in q_reference:
-                morceaux = q_reference.split(" du ")
-                num = morceaux[0].strip()
-                date_str = morceaux[1].strip().replace('-', '/')
-                nums = [num, str(int(num)) if num.isdigit() else num]
-                try:
-                    date_obj = datetime.datetime.strptime(date_str, '%d/%m/%Y').date()
-                    qs = qs.filter(numero_registre__in=nums).filter(Q(date_declaration=date_obj) | Q(date_naissance__icontains=date_str))
-                except ValueError: 
-                    qs = qs.filter(numero_registre__in=nums)
-            else: 
-                qs = qs.filter(numero_registre__icontains=q_reference)
-                
-        if q_nom: qs = qs.filter(nom_enfant__icontains=q_nom) 
-        if q_prenoms: qs = qs.filter(prenoms_enfant__icontains=q_prenoms)
-        if q_date: qs = qs.filter(date_naissance__icontains=q_date)
-        if q_mere: qs = qs.filter(nom_mere__icontains=q_mere)
-        
-        return qs.order_by('-id')
+        if request.user.is_superuser:
+            return qs
+        if hasattr(request.user, 'profil'):
+            sous_pref_agent = request.user.profil.structure.sous_prefecture
+            return qs.filter(structure__sous_prefecture=sous_pref_agent)
+        return qs.none()
 
     @admin.action(description="Exporter vers Excel (CSV Complet)")
     def exporter_vers_excel(self, request, queryset):
