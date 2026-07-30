@@ -3,32 +3,87 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Certificat de Résidence - {{ certificat.nom }}</title>
+    <title>Certificat de Résidence - Double A5 - {{ certificat.nom }}</title>
     <style>
-        /* STYLE POUR L'ÉCRAN (Fond gris, effet feuille de papier) */
-        body { background: #e9ecef; font-family: "Arial", sans-serif; color: #000; margin: 0; padding: 20px; font-size: 13px; line-height: 1.6; }
-        .page { background: #fff; width: 210mm; min-height: 148mm; margin: 0 auto; padding: 10mm; box-sizing: border-box; position: relative; box-shadow: 0 4px 10px rgba(0,0,0,0.2); overflow: hidden; }
+        body { background: #e9ecef; font-family: "Arial", sans-serif; color: #000; margin: 0; padding: 10px; font-size: 11px; line-height: 1.5; }
         
+        /* PAGE A4 PORTRAIT GLOBALE (210mm x 297mm) */
+        .page-a4 { 
+            background: #fff; 
+            width: 210mm; 
+            height: 297mm; 
+            margin: 0 auto; 
+            padding: 6mm 10mm; 
+            box-sizing: border-box; 
+            position: relative; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2); 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: space-between; 
+        }
+        
+        /* CHAQUE BLOC A5 REPRÉSENTE EXACTEMENT LA MOITIÉ DE LA PAGE A4 */
+        .exemplaire-a5 {
+            width: 100%;
+            height: 141mm; 
+            box-sizing: border-box;
+            position: relative;
+            overflow: hidden;
+            border-bottom: 1.5px dashed #777; /* Ligne de découpe entre les deux exemplaires */
+            padding: 4mm 6mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        
+        .exemplaire-a5:last-child {
+            border-bottom: none; 
+        }
+
         /* STYLE DU FILIGRANE (WATERMARK) */
-        .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50%; opacity: 0.1; pointer-events: none; z-index: 0; }
-        .content-wrapper { position: relative; z-index: 1; }
+        .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 35%; opacity: 0.1; pointer-events: none; z-index: 0; }
+        
+        /* CONTENEUR INTERNE */
+        .content-wrapper { 
+            position: relative; 
+            z-index: 1; 
+            height: 100%; 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: space-between; 
+        }
         
         /* EN-TÊTE EN 3 COLONNES */
-        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; font-size: 11px; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; font-size: 10px; }
         .header-gauche, .header-droite { width: 35%; text-align: center; }
         .header-centre { width: 20%; text-align: center; }
-        .logo-ci-header { width: 75px; height: auto; }
+        .logo-ci-header { max-width: 70px; max-height: 70px; height: auto; }
         
-        .titre-doc { text-align: center; font-weight: bold; font-size: 15px; margin: 15px 0 20px 0; text-decoration: underline; }
-        .corps-texte { text-align: justify; }
-        .intro-sp { margin-bottom: 5px; }
-        .signature { margin-top: 25px; text-align: right; }
+        .titre-doc { text-align: center; font-weight: bold; font-size: 13px; margin: 4px 0; text-decoration: underline; }
+        
+        /* CORPS DU TEXTE BIEN RÉPARTI */
+        .corps-texte { text-align: justify; font-size: 14px; line-height: 1.9; }
+        .intro-sp { margin-bottom: 4px; display: block; }
+        
+        /* ZONE BASSE AVEC QR CODE ET ESPACE DE SIGNATURE ÉTENDU */
+        .zone-basse { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: flex-end; 
+            margin-top: 2px; 
+            margin-bottom: 6px; 
+        }
+        .qr-code-wrap { text-align: center; }
+        .qr-code-wrap img { width: 60px; height: 60px; }
+        
+        /* ESPACE RÉSERVÉ POUR LA SIGNATURE ET CACHET (REMONTÉ POUR LAISSER DE LA PLACE) */
+        .signature { text-align: right; font-size: 11px; line-height: 1.4; }
         
         /* --- REGLAGES SPECIFIQUES POUR L'IMPRIMANTE --- */
-        @page { size: A5 landscape; margin: 0; }
+        @page { size: A4 portrait; margin: 0; }
         @media print { 
             body { background: #fff; padding: 0; }
-            .page { box-shadow: none; width: 100%; min-height: auto; padding: 10mm; }
+            .page-a4 { box-shadow: none; width: 210mm; height: 297mm; padding: 6mm 10mm; margin: 0; }
             .btn-print { display: none !important; } 
         }
     </style>
@@ -37,60 +92,163 @@
     
     <div style="text-align: center; margin-bottom: 15px;" class="btn-print">
         <button onclick="window.print()" style="background: #28a745; color: white; padding: 10px 20px; font-size: 16px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
-            🖨️ Lancer l'impression (A5 Paysage)
+            🖨️ Lancer l'impression (Double A5 sur A4 Portrait)
         </button>
     </div>
 
-    <div class="page">
-        <img src="{% static 'registre/logo.png' %}" class="watermark" alt="Emblème CI Filigrane">
+    <!-- PAGE A4 PORTRAIT CONTENANT LES 2 EXEMPLAIRES -->
+    <div class="page-a4">
 
-        <div class="content-wrapper">
-            <div class="header">
-                <div class="header-gauche">
-                    <div>REGION {% if structure.region %}{{ structure.region|upper }}{% else %}................{% endif %}</div>
-                    <div>DEPARTEMENT DE {% if structure.prefecture %}{{ structure.prefecture|upper }}{% else %}................{% endif %}</div>
-                    <div>SOUS-PREFECTURE DE {% if structure.sous_prefecture %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}</div>
-                    <div>-----------------</div>
-                </div>
-                <div class="header-centre">
-                    <img src="{% static 'registre/logo.png' %}" class="logo-ci-header" alt="Armoiries CI Header">
-                </div>
-                <div class="header-droite">
-                    <div>REPUBLIQUE DE COTE D'IVOIRE</div>
-                    <div style="font-style: italic;">Union-Discipline-Travail</div>
-                    <div>-----------------</div>
-                </div>
-            </div>
+        <!-- PREMIER EXEMPLAIRE A5 -->
+        <div class="exemplaire-a5">
+            {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                <img src="{{ structure.logo.url }}" class="watermark" alt="Logo Mairie Filigrane">
+            {% else %}
+                <img src="{% static 'registre/logo.png' %}" class="watermark" alt="Emblème CI Filigrane">
+            {% endif %}
 
-            <div class="titre-doc">
-                CERTIFICAT DE RESIDENCE N° {{ certificat.numero_certificat }}</div>
-
-            <div class="corps-texte">
-                <strong class="intro-sp">Le sous-préfet de {% if structure.sous_prefecture %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}, soussigné, certifie que :</strong><br>
-                <strong>Mr (Mme) {{ certificat.nom|upper }} {{ certificat.prenoms|upper }}</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; né (e) le <strong>{{ certificat.date_naissance|date:"d/m/Y" }}</strong><br>
-                A <strong>{{ certificat.lieu_naissance|upper }}</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Nationalité : <strong>{{ certificat.nationalite|upper }}</strong><br>
-                CNI (CC) : <strong>{{ certificat.piece_identite }}</strong> &nbsp;&nbsp;&nbsp; Profession : <strong>{% if certificat.profession %}{{ certificat.profession }}{% else %}NEANT{% endif %}</strong> &nbsp;&nbsp;&nbsp; Adresse : <strong>{{ certificat.adresse_locale }}</strong><br>
-                Fils (Fille) de <strong>{% if certificat.nom_pere %}{{ certificat.nom_pere|upper }}{% else %}.............................{% endif %}</strong> &nbsp;&nbsp;&nbsp;&nbsp; et de <strong>{% if certificat.nom_mere %}{{ certificat.nom_mere|upper }}{% else %}.............................{% endif %}</strong><br><br>
-                A déclaré être en résidence régulière à <strong>{% if structure.sous_prefecture %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}</strong>, Sous-préfecture dudit Depuis <strong>{{ certificat.resident_depuis }}</strong>.<br>
-                
-                <div style="text-align: center; margin-top: 15px;">
-                    En foi de quoi, le présent certificat lui a été délivré pour servir et valoir ce que de droit.<br>
-                    Validité six (06) mois
+            <div class="content-wrapper">
+                <div class="header">
+                    <div class="header-gauche">
+                        <div>REGION {% if structure.region and structure.region|lower != 'none' %}{{ structure.region|upper }}{% else %}................{% endif %}</div>
+                        <div>DEPARTEMENT DE {% if structure.prefecture and structure.prefecture|lower != 'none' %}{{ structure.prefecture|upper }}{% else %}................{% endif %}</div>
+                        <div>
+                            {% if structure.commune and structure.commune|lower != 'none' %}
+                                COMMUNE DE {{ structure.commune|upper }}
+                            {% else %}
+                                SOUS-PREFECTURE DE {% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}
+                            {% endif %}
+                        </div>
+                        <div>-----------------</div>
+                    </div>
+                    <div class="header-centre">
+                        {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                            <img src="{{ structure.logo.url }}" class="logo-ci-header" alt="Logo Mairie">
+                        {% else %}
+                            <img src="{% static 'registre/logo.png' %}" class="logo-ci-header" alt="Armoiries CI Header">
+                        {% endif %}
+                    </div>
+                    <div class="header-droite">
+                        <div>REPUBLIQUE DE COTE D'IVOIRE</div>
+                        <div style="font-style: italic;">Union-Discipline-Travail</div>
+                        <div>-----------------</div>
+                    </div>
                 </div>
-            </div>
 
-            <div class="signature">
-                Délivré le <strong>
-                {% if certificat.date_etablissement.day == 1 %}
-                    premier
-                {% else %}
-                    {{ certificat.date_etablissement|date:"d" }}
-                {% endif %}
-                {{ certificat.date_etablissement|date:"F Y"|upper }}
-                </strong> à <strong>{% if structure.sous_prefecture %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}</strong>.<br>
-                <strong>L'officier de l'état civil</strong>
+                <div class="titre-doc">CERTIFICAT DE RESIDENCE N° {{ certificat.numero_certificat }}</div>
+
+                <div class="corps-texte">
+                    <strong class="intro-sp">L'autorité compétente de {% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune|upper }} COMMUNE{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}{% endif %}, soussigné, certifie que :</strong>
+                    <strong>Mr (Mme) {{ certificat.nom|upper }} {{ certificat.prenoms|upper }}</strong>, né(e) le <strong>{{ certificat.date_naissance|date:"d/m/Y" }}</strong> à <strong>{{ certificat.lieu_naissance|upper }}</strong>.<br>
+                    Nationalité : <strong>{{ certificat.nationalite|upper }}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; CNI (CC) : <strong>{{ certificat.piece_identite }}</strong><br>
+                    Profession : <strong>{% if certificat.profession %}{{ certificat.profession }}{% else %}NEANT{% endif %}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; Adresse : <strong>{{ certificat.adresse_locale }}</strong><br>
+                    Fils (Fille) de <strong>{% if certificat.nom_pere and certificat.nom_pere|lower != 'none' %}{{ certificat.nom_pere|upper }}{% else %}.............................{% endif %}</strong> et de <strong>{% if certificat.nom_mere and certificat.nom_mere|lower != 'none' %}{{ certificat.nom_mere|upper }}{% else %}.............................{% endif %}</strong>.<br>
+                    A déclaré être en résidence régulière à <strong>{% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune|upper }}{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}{% endif %}</strong> depuis <strong>{{ certificat.resident_depuis }}</strong>.<br>
+                    
+                    <div style="text-align: center; margin-top: 2px; font-style: italic;">
+                        En foi de quoi, le présent certificat lui a été délivré pour servir et valoir ce que de droit. (Validité 6 mois)
+                    </div>
+                </div>
+
+                <div class="zone-basse">
+                    <div class="qr-code-wrap">
+                        {% if qr_base64 %}
+                            <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR Code">
+                        {% endif %}
+                        <div style="font-size: 6pt; margin-top: 1px;">Validation Numérique</div>
+                    </div>
+                    <div class="signature">
+                        Délivré le <strong>
+                        {% if certificat.date_etablissement.day == 1 %}
+                            premier
+                        {% else %}
+                            {{ certificat.date_etablissement|date:"d" }}
+                        {% endif %}
+                        {{ certificat.date_etablissement|date:"F Y"|upper }}
+                        </strong> à <strong>{% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune|upper }}{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}{% endif %}</strong>.<br>
+                        <strong style="display: block; margin-top: 2px;">L'officier de l'état civil</strong>
+                        <!-- Espace confortable pour la signature et le cachet -->
+                        <div style="height: 35px;"></div>
+                    </div>
+                </div>
             </div>
         </div>
+
+        <!-- DEUXIÈME EXEMPLAIRE A5 (IDENTIQUE) -->
+        <div class="exemplaire-a5">
+            {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                <img src="{{ structure.logo.url }}" class="watermark" alt="Logo Mairie Filigrane">
+            {% else %}
+                <img src="{% static 'registre/logo.png' %}" class="watermark" alt="Emblème CI Filigrane">
+            {% endif %}
+
+            <div class="content-wrapper">
+                <div class="header">
+                    <div class="header-gauche">
+                        <div>REGION {% if structure.region and structure.region|lower != 'none' %}{{ structure.region|upper }}{% else %}................{% endif %}</div>
+                        <div>DEPARTEMENT DE {% if structure.prefecture and structure.prefecture|lower != 'none' %}{{ structure.prefecture|upper }}{% else %}................{% endif %}</div>
+                        <div>
+                            {% if structure.commune and structure.commune|lower != 'none' %}
+                                COMMUNE DE {{ structure.commune|upper }}
+                            {% else %}
+                                SOUS-PREFECTURE DE {% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}
+                            {% endif %}
+                        </div>
+                        <div>-----------------</div>
+                    </div>
+                    <div class="header-centre">
+                        {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                            <img src="{{ structure.logo.url }}" class="logo-ci-header" alt="Logo Mairie">
+                        {% else %}
+                            <img src="{% static 'registre/logo.png' %}" class="logo-ci-header" alt="Armoiries CI Header">
+                        {% endif %}
+                    </div>
+                    <div class="header-droite">
+                        <div>REPUBLIQUE DE COTE D'IVOIRE</div>
+                        <div style="font-style: italic;">Union-Discipline-Travail</div>
+                        <div>-----------------</div>
+                    </div>
+                </div>
+
+                <div class="titre-doc">CERTIFICAT DE RESIDENCE N° {{ certificat.numero_certificat }}</div>
+
+                <div class="corps-texte">
+                    <strong class="intro-sp">L'autorité compétente de {% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune|upper }} COMMUNE{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}{% endif %}, soussigné, certifie que :</strong>
+                    <strong>Mr (Mme) {{ certificat.nom|upper }} {{ certificat.prenoms|upper }}</strong>, né(e) le <strong>{{ certificat.date_naissance|date:"d/m/Y" }}</strong> à <strong>{{ certificat.lieu_naissance|upper }}</strong>.<br>
+                    Nationalité : <strong>{{ certificat.nationalite|upper }}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; CNI (CC) : <strong>{{ certificat.piece_identite }}</strong><br>
+                    Profession : <strong>{% if certificat.profession %}{{ certificat.profession }}{% else %}NEANT{% endif %}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; Adresse : <strong>{{ certificat.adresse_locale }}</strong><br>
+                    Fils (Fille) de <strong>{% if certificat.nom_pere and certificat.nom_pere|lower != 'none' %}{{ certificat.nom_pere|upper }}{% else %}.............................{% endif %}</strong> et de <strong>{% if certificat.nom_mere and certificat.nom_mere|lower != 'none' %}{{ certificat.nom_mere|upper }}{% else %}.............................{% endif %}</strong>.<br>
+                    A déclaré être en résidence régulière à <strong>{% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune|upper }}{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}{% endif %}</strong> depuis <strong>{{ certificat.resident_depuis }}</strong>.<br>
+                    
+                    <div style="text-align: center; margin-top: 2px; font-style: italic;">
+                        En foi de quoi, le présent certificat lui a été délivré pour servir et valoir ce que de droit. (Validité 6 mois)
+                    </div>
+                </div>
+
+                <div class="zone-basse">
+                    <div class="qr-code-wrap">
+                        {% if qr_base64 %}
+                            <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR Code">
+                        {% endif %}
+                        <div style="font-size: 6pt; margin-top: 1px;">Validation Numérique</div>
+                    </div>
+                    <div class="signature">
+                        Délivré le <strong>
+                        {% if certificat.date_etablissement.day == 1 %}
+                            premier
+                        {% else %}
+                            {{ certificat.date_etablissement|date:"d" }}
+                        {% endif %}
+                        {{ certificat.date_etablissement|date:"F Y"|upper }}
+                        </strong> à <strong>{% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune|upper }}{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}{% endif %}</strong>.<br>
+                        <strong style="display: block; margin-top: 2px;">L'officier de l'état civil</strong>
+                        <!-- Espace confortable pour la signature et le cachet -->
+                        <div style="height: 35px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 </body>
 </html>

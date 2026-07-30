@@ -19,8 +19,8 @@
             width: 14cm; opacity: 0.06; z-index: 0; pointer-events: none;
         }
         .contenu { position: relative; z-index: 1; }
-        .header { display: flex; justify-content: space-between; margin-bottom: 20px; }
-        .bloc-gauche { text-align: center; width: 45%; font-weight: bold; text-transform: uppercase; font-size: 12pt; }
+        .header { display: flex; justify-content: space-between; margin-bottom: 20px; align-items: flex-start; }
+        .bloc-gauche { text-align: center; width: 45%; font-weight: bold; text-transform: uppercase; font-size: 12pt; line-height: 1.3; }
         .bloc-droite { text-align: center; width: 45%; font-size: 12pt; }
         .n-certificat { font-weight: bold; font-size: 13pt; margin-top: 10px; }
         .titre-doc { text-align: center; font-size: 20pt; font-weight: bold; text-decoration: underline; margin: 20px 0; }
@@ -39,9 +39,13 @@
         <div class="contenu">
             <div class="header">
                 <div class="bloc-gauche">
-                    RÉGION DU {{ s.region|upper }}<br>-----------<br>
-                    DÉPARTEMENT DE {{ s.prefecture|upper }}<br>-----------<br>
-                    SOUS-PRÉFECTURE DE {{ s.sous_prefecture|upper }}<br>-----------<br>
+                    RÉGION DU {% if s.region and s.region|lower != 'none' %}{{ s.region|upper }}{% endif %}<br>-----------<br>
+                    DÉPARTEMENT DE {% if s.prefecture and s.prefecture|lower != 'none' %}{{ s.prefecture|upper }}{% endif %}<br>-----------<br>
+                    {% if s.commune and s.commune|lower != 'none' %}
+                        COMMUNE DE {{ s.commune|upper }}
+                    {% else %}
+                        SOUS-PRÉFECTURE DE {% if s.sous_prefecture and s.sous_prefecture|lower != 'none' %}{{ s.sous_prefecture|upper }}{% endif %}
+                    {% endif %}<br>-----------<br>
                     <div class="n-certificat">N° {{ c.numero_certificat|default:"........" }}</div>
                 </div>
                 <div class="bloc-droite">
@@ -50,7 +54,7 @@
                 </div>
             </div>
             <h1 class="titre-doc">CERTIFICAT DE NON DIVORCE</h1>
-            <p>Nous, Monsieur <strong>{{ c.nom_officier }}</strong>, Sous-préfet de {{ s.sous_prefecture }} (Côte d’Ivoire) ;</p>
+            <p>Nous, Monsieur <strong>{{ c.nom_officier }}</strong>, {% if s.commune and s.commune|lower != 'none' %}Maire{% else %}Sous-préfet{% endif %} de {% if s.commune and s.commune|lower != 'none' %}{{ s.commune }}{% else %}{{ s.sous_prefecture }}{% endif %} (Côte d’Ivoire) ;</p>
             <p>En notre qualité d’Officier de l’état civil ;</p>
             <div class="loi-bloc">
                 Vu la Loi n°2018-862 du 19 novembre 2018 relative à l’état civil ;<br>
@@ -76,7 +80,7 @@
                     <p style="font-size: 9pt; margin-top: 5px;">Validation numérique</p>
                 </div>
                 <div class="signature-zone">
-                    Fait à <strong>{{ s.sous_prefecture|upper }}</strong>, le {{ c.date_etablissement|date:"d F Y" }}<br><br>
+                    Fait à <strong>{% if s.commune and s.commune|lower != 'none' %}{{ s.commune|upper }}{% else %}{{ s.sous_prefecture|upper }}{% endif %}</strong>, le {{ c.date_etablissement|date:"d F Y" }}<br><br>
                     <strong>L'Officier de l'État Civil</strong><br>
                     <div style="font-style: italic; font-size: 12pt;">(Signature)</div>
                 </div>

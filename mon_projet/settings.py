@@ -75,6 +75,10 @@ STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'registre/static')]
 
+# --- FICHIERS MÉDIAS (LOGOS, UPLOADS) NOUVEAU ---
+MEDIA_URL = '/media/'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
 # --- CONFIGURATION DES ACCÈS ---
 # Redirige l'agent vers le Dashboard après connexion au lieu de /accounts/profile/
 LOGIN_REDIRECT_URL = 'dashboard'

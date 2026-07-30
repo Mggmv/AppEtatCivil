@@ -149,7 +149,7 @@ def voir_extrait(request, pk):
             pere_info += f" de nationalité {str(acte.nationalite_pere).strip()}"
         if acte.domicile_pere and str(acte.domicile_pere).strip() != 'None' and str(acte.domicile_pere).strip() != '':
             pere_info += f" et domicilié à {acte.domicile_pere}"
-        pere_label = enfant_label # Assigne "Fils de" ou "Fille de"
+        pere_label = enfant_label 
     else:
         pere_info = "de père inconnu"
         pere_label = ""
@@ -165,7 +165,7 @@ def voir_extrait(request, pk):
             mere_info += f" de nationalité {str(acte.nationalite_mere).strip()}"
         if acte.domicile_mere and str(acte.domicile_mere).strip() != 'None' and str(acte.domicile_mere).strip() != '':
             mere_info += f" et domiciliée à {acte.domicile_mere}"
-        mere_label = "et de " # Assigne "et de "
+        mere_label = "et de " 
     else:
         mere_info = "de mère inconnue"
         mere_label = "et "
@@ -193,6 +193,28 @@ def exporter_actes_csv(request):
         writer.writerow([acte.numero_registre, acte.date_declaration, acte.sexe, acte.nom_enfant, acte.prenoms_enfant])
     return response
 
+
 def imprimer_certificat_residence(request, certificat_id):
     c = get_object_or_404(CertificatResidence, id=certificat_id)
-    return render(request, 'registre/certificat_residence_print.html', {'certificat': c, 'structure': Structure.objects.first()})
+    structure = c.structure if c.structure else Structure.objects.first()
+
+    # --- GÉNÉRATION DU QR CODE POUR LE CERTIFICAT DE RÉSIDENCE ---
+    date_str = c.date_etablissement.strftime('%d/%m/%Y') if c.date_etablissement else ""
+    sp_nom = structure.sous_prefecture if structure else ""
+    qr_data = f"SP DE {sp_nom}\nCERTIFICAT RESIDENCE N: {c.numero_certificat} DU {date_str}\nNOM: {c.nom} {c.prenoms}".upper()
+    
+    qr = qrcode.QRCode(version=1, box_size=4, border=0)
+    qr.add_data(qr_data)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
+    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+    context = {
+        'certificat': c,
+        'structure': structure,
+        'qr_base64': qr_base64
+    }
+    return render(request, 'registre/certificat_residence_print.html', context)

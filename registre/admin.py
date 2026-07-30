@@ -33,59 +33,135 @@ class AgentProfilInline(admin.StackedInline):
 class CustomUserAdmin(UserAdmin):
     inlines = (AgentProfilInline, )
 
-admin.site.unregister(User)
-admin.site.register(User, CustomUserAdmin)
-admin.site.register(Structure)
+# ==========================================
+# ADMINISTRATION DU MODÈLE STRUCTURE
+# ==========================================
+class StructureAdmin(admin.ModelAdmin):
+    list_display = ('nom_centre', 'commune', 'sous_prefecture', 'prefecture', 'region', 'presence_logo')
+    list_filter = ('commune', 'sous_prefecture', 'prefecture', 'region')
+    search_fields = ('nom_centre', 'commune', 'sous_prefecture')
+    
+    fieldsets = (
+        ('LOCALISATION ADMINISTRATIVE', {
+            'fields': ('region', 'prefecture')
+        }),
+        ('TUTELLE (Remplir UN SEUL des deux champs)', {
+            'fields': ('commune', 'sous_prefecture'),
+            'description': "Attention : Renseignez 'Commune' pour une Mairie, OU 'Sous-Préfecture'. Ne remplissez pas les deux."
+        }),
+        ('CENTRE D\'ÉTAT CIVIL', {
+            'fields': ('nom_centre', 'logo')
+        }),
+    )
+
+    @admin.display(description='Logo', boolean=True)
+    def presence_logo(self, obj):
+        return bool(obj.logo)
+
+    # 1. PRÉ-REMPLISSAGE : Charge les données de l'agent connecté
+    def get_changeform_initial_data(self, request):
+        initial = super().get_changeform_initial_data(request)
+        if not request.user.is_superuser and hasattr(request.user, 'profil'):
+            agent_struct = request.user.profil.structure
+            if agent_struct:
+                initial['region'] = agent_struct.region
+                initial['prefecture'] = agent_struct.prefecture
+                initial['commune'] = agent_struct.commune
+                initial['sous_prefecture'] = agent_struct.sous_prefecture
+        return initial
+
+    # 2. VERROUILLAGE : Rend les champs grisés et intouchables pour les simples agents
+    def get_readonly_fields(self, request, obj=None):
+        if not request.user.is_superuser:
+            return ('region', 'prefecture', 'commune', 'sous_prefecture')
+        return super().get_readonly_fields(request, obj)
+
+    # 3. SÉCURITÉ : Force l'héritage des données lors de la sauvegarde dans la base de données
+    def save_model(self, request, obj, form, change):
+        if not request.user.is_superuser and hasattr(request.user, 'profil'):
+            agent_struct = request.user.profil.structure
+            if agent_struct:
+                # On force les valeurs pour empêcher toute manipulation
+                obj.region = agent_struct.region
+                obj.prefecture = agent_struct.prefecture
+                obj.commune = agent_struct.commune
+                obj.sous_prefecture = agent_struct.sous_prefecture
+        super().save_model(request, obj, form, change)
+
+
+    # Indicateur visuel pour savoir si un logo a été chargé
+    @admin.display(description='Logo', boolean=True)
+    def presence_logo(self, obj):
+        return bool(obj.logo)
 
 # ==========================================
-# MIXIN DE SÉCURITÉ MULTI-TENANT (AVEC CHOIX DU CENTRE)
+# MIXIN DE SÉCURITÉ (Mairies & Sous-Préfectures)
 # ==========================================
 class MultiTenantAdminMixin:
     """
-    Ce Mixin gère la sécurité par Sous-Préfecture :
-    - Il filtre la liste déroulante "structure" pour que l'agent ne voie que les centres de sa SP.
-    - Il filtre le tableau pour n'afficher que les actes de la sous-préfecture.
+    Ce Mixin gère la sécurité et le cloisonnement des données.
+    Il s'adapte automatiquement si l'agent appartient à une Commune ou une Sous-Préfecture.
     """
     
+    def get_tutelle(self, agent_structure):
+        """Détecte la tutelle de l'agent connecté"""
+        if agent_structure.commune:
+            return 'commune', agent_structure.commune
+        return 'sous_prefecture', agent_structure.sous_prefecture
+
     # 1. Filtrage de la liste déroulante des centres
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "structure":
             if not request.user.is_superuser and hasattr(request.user, 'profil'):
-                sous_pref_agent = request.user.profil.structure.sous_prefecture
-                kwargs["queryset"] = Structure.objects.filter(sous_prefecture=sous_pref_agent)
+                type_tutelle, nom_tutelle = self.get_tutelle(request.user.profil.structure)
+                if type_tutelle == 'commune':
+                    kwargs["queryset"] = Structure.objects.filter(commune=nom_tutelle)
+                else:
+                    kwargs["queryset"] = Structure.objects.filter(sous_prefecture=nom_tutelle)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
-    # 2. Vérification de sécurité à la sauvegarde
+    # 2. Vérification inviolable à l'enregistrement
     def save_model(self, request, obj, form, change):
         if hasattr(request.user, 'profil') and not request.user.is_superuser:
-            sous_pref_agent = request.user.profil.structure.sous_prefecture
-            # Si l'agent tente de forcer une structure hors de sa sous-préfecture, on bloque et on remet sa structure par défaut
-            if obj.structure and obj.structure.sous_prefecture != sous_pref_agent:
-                obj.structure = request.user.profil.structure
+            type_tutelle, nom_tutelle = self.get_tutelle(request.user.profil.structure)
+            if obj.structure:
+                if type_tutelle == 'commune' and obj.structure.commune != nom_tutelle:
+                    obj.structure = request.user.profil.structure
+                elif type_tutelle == 'sous_prefecture' and obj.structure.sous_prefecture != nom_tutelle:
+                    obj.structure = request.user.profil.structure
         super().save_model(request, obj, form, change)
 
-    # 3. Autorise l'agent à voir tous les actes de sa sous-préfecture
+    # 3. Cloisonnement de la vue (Tableau de bord)
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         if request.user.is_superuser:
             return qs
         if hasattr(request.user, 'profil'):
-            sous_pref_agent = request.user.profil.structure.sous_prefecture
-            return qs.filter(structure__sous_prefecture=sous_pref_agent)
+            type_tutelle, nom_tutelle = self.get_tutelle(request.user.profil.structure)
+            if type_tutelle == 'commune':
+                return qs.filter(structure__commune=nom_tutelle)
+            else:
+                return qs.filter(structure__sous_prefecture=nom_tutelle)
         return qs.none()
 
-
-# ==========================================
-# 2. ADMINISTRATION DES ACTES ET CERTIFICATS
-# ==========================================
 class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
-    list_display = ('numero_complet_display', 'nom_enfant', 'prenoms_enfant', 'date_naissance', 'sexe', 'date_declaration', 'boutons_impression')
-    list_filter = ('structure', 'annee_registre', 'sexe')
+    # 1. AFFICHAGE EN COLONNES (L'ordre défini ici sera strictement respecté)
+    list_display = (
+        'numero_complet_display', 
+        'nom_enfant', 
+        'prenoms_enfant', 
+        'boutons_impression',  # <-- Les boutons sont insérés ici
+        'date_naissance', 
+        'sexe', 
+        'date_declaration'
+    )
+    
+    list_filter = ('structure__commune', 'structure__sous_prefecture', 'annee_registre', 'sexe')
     search_fields = ('numero_registre', 'nom_enfant', 'prenoms_enfant', 'date_naissance', 'nom_mere')
     
+    # 2. FONCTION POUR LE NUMÉRO COMPLET
     @admin.display(description='N° de l\'acte (Complet)', ordering='numero_registre')
     def numero_complet_display(self, obj):
-        # Affiche le numéro complet avec la date de déclaration
         if obj.date_declaration:
             if hasattr(obj.date_declaration, 'strftime'):
                 date_str = obj.date_declaration.strftime('%d/%m/%Y')
@@ -94,6 +170,20 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
             return f"{obj.numero_registre} du {date_str}"
         return str(obj.numero_registre)
 
+    # 3. FONCTION POUR LES BOUTONS D'IMPRESSION (Avec décorateur forcé)
+    @admin.display(description="Actions")
+    def boutons_impression(self, obj):
+        url_extrait = f"/extrait/{obj.id}/" 
+        url_copie = f"/admin/acte_naissance/{obj.id}/copie_integrale/"
+        return format_html(
+            '<div style="display: flex; gap: 5px; flex-wrap: nowrap;">'
+            '<a href="{}" target="_blank" style="background: #17a2b8; color: white; padding: 4px 8px; border-radius: 3px; text-decoration: none; font-size: 11px; font-weight: bold; white-space: nowrap;">🖨️ Extrait</a>'
+            '<a href="{}" target="_blank" style="background: #28a745; color: white; padding: 4px 8px; border-radius: 3px; text-decoration: none; font-size: 11px; font-weight: bold; white-space: nowrap;">📄 Copie Intégrale</a>'
+            '</div>',
+            url_extrait, url_copie
+        )
+
+    # 4. CONFIGURATION DU FORMULAIRE DE SAISIE
     fieldsets = (
         ('1. L\'ENFANT ET LE REGISTRE', {
             'fields': (
@@ -118,27 +208,59 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
         }),
     )
 
-    def boutons_impression(self, obj):
-        url_extrait = f"/extrait/{obj.id}/" 
-        url_copie = f"/admin/acte_naissance/{obj.id}/copie_integrale/"
-        return format_html(
-            '<div style="display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-start;">'
-            '<a href="{}" target="_blank" style="background: #17a2b8; color: white; padding: 4px 8px; border-radius: 3px; text-decoration: none; font-size: 11px; font-weight: bold; white-space: nowrap;">🖨️ Extrait</a>'
-            '<a href="{}" target="_blank" style="background: #28a745; color: white; padding: 4px 8px; border-radius: 3px; text-decoration: none; font-size: 11px; font-weight: bold; white-space: nowrap;">📄 Copie Intégrale</a>'
-            '</div>',
-            url_extrait, url_copie
-        )
-    boutons_impression.short_description = "Actions"
+    # 5. SYSTÈME DE RECHERCHE PERSONNALISÉ
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        custom_params = ['q_reference', 'q_nom', 'q_prenoms', 'q_date', 'q_mere']
+        request.my_custom_search = {}
+        mutable_get = request.GET.copy()
+        
+        for param in custom_params:
+            val = request.GET.get(param, '')
+            extra_context[param] = val
+            request.my_custom_search[param] = val
+            if param in mutable_get:
+                del mutable_get[param]
+                
+        request.GET = mutable_get
+        return super().changelist_view(request, extra_context=extra_context)
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        if request.user.is_superuser:
-            return qs
-        if hasattr(request.user, 'profil'):
-            sous_pref_agent = request.user.profil.structure.sous_prefecture
-            return qs.filter(structure__sous_prefecture=sous_pref_agent)
-        return qs.none()
+        
+        search_data = getattr(request, 'my_custom_search', {})
+        q_reference = search_data.get('q_reference', '')
+        q_nom = search_data.get('q_nom', '')
+        q_prenoms = search_data.get('q_prenoms', '')
+        q_date = search_data.get('q_date', '')
+        q_mere = search_data.get('q_mere', '')
 
+        if not any([q_reference, q_nom, q_prenoms, q_date, q_mere]): 
+            return qs.order_by('-id')
+
+        if q_reference:
+            q_reference = q_reference.strip().lower()
+            if " du " in q_reference:
+                morceaux = q_reference.split(" du ")
+                num = morceaux[0].strip()
+                date_str = morceaux[1].strip().replace('-', '/')
+                nums = [num, str(int(num)) if num.isdigit() else num]
+                try:
+                    date_obj = datetime.datetime.strptime(date_str, '%d/%m/%Y').date()
+                    qs = qs.filter(numero_registre__in=nums).filter(Q(date_declaration=date_obj) | Q(date_naissance__icontains=date_str))
+                except ValueError: 
+                    qs = qs.filter(numero_registre__in=nums)
+            else: 
+                qs = qs.filter(numero_registre__icontains=q_reference)
+                
+        if q_nom: qs = qs.filter(nom_enfant__icontains=q_nom) 
+        if q_prenoms: qs = qs.filter(prenoms_enfant__icontains=q_prenoms)
+        if q_date: qs = qs.filter(date_naissance__icontains=q_date)
+        if q_mere: qs = qs.filter(nom_mere__icontains=q_mere)
+        
+        return qs.order_by('-id')
+
+    # 6. EXPORT EXCEL
     @admin.action(description="Exporter vers Excel (CSV Complet)")
     def exporter_vers_excel(self, request, queryset):
         response = HttpResponse(content_type='text/csv')
@@ -178,6 +300,7 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
 class ActeMariageAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_registre', 'nom_prenoms_epoux', 'nom_prenoms_epouse', 'date_mariage', 'bouton_imprimer')
     search_fields = ('numero_registre', 'nom_prenoms_epoux', 'nom_prenoms_epouse')
+    list_filter = ('structure__commune', 'structure__sous_prefecture', 'annee_registre')
     fieldsets = (
         ('1. INFORMATIONS DU REGISTRE', {'fields': ('structure', 'numero_registre', 'annee_registre', 'date_mariage', 'date_etablissement', 'nom_officier')}),
         ('2. L\'ÉPOUX (LE MARI)', {'fields': ('nom_prenoms_epoux', 'date_naissance_epoux', 'lieu_naissance_epoux', 'nationalite_epoux', 'pere_epoux', 'nationalite_pere_epoux', 'mere_epoux', 'nationalite_mere_epoux', 'domicile_parents_epoux')}),
@@ -190,6 +313,8 @@ class ActeMariageAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
 @admin.register(ActeDeces)
 class ActeDecesAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_registre', 'nom_defunt', 'prenoms_defunt', 'date_deces', 'boutons_impression_deces')
+    list_filter = ('structure__commune', 'structure__sous_prefecture', 'annee_registre')
+    search_fields = ('numero_registre', 'nom_defunt', 'prenoms_defunt')
     
     fieldsets = (
         ('1. INFORMATIONS DU DÉCÈS ET REGISTRE', {
@@ -268,16 +393,48 @@ class CustomAdminSite(admin.AdminSite):
     site_title = "État Civil"
     index_title = "Tableau de Bord Central"
 
+    # NOUVEAU : Fonction pour rendre l'en-tête dynamique sur toutes les pages
+    def each_context(self, request):
+        context = super().each_context(request)
+        
+        # Valeurs par défaut (affichées par exemple pour le super-administrateur)
+        titre = "SYSTÈME D'ÉTAT CIVIL - ADMINISTRATION CENTRALE"
+        logo_url = None
+        
+        # Si c'est un agent de mairie ou de sous-préfecture connecté
+        if request.user.is_authenticated and not request.user.is_superuser and hasattr(request.user, 'profil'):
+            structure = request.user.profil.structure
+            if structure:
+                if structure.commune:
+                    titre = f"SYSTÈME D'ÉTAT CIVIL - COMMUNE DE {structure.commune.upper()}"
+                    if structure.logo:
+                        logo_url = structure.logo.url
+                else:
+                    nom_sp = structure.sous_prefecture.upper() if structure.sous_prefecture else "INCONNUE"
+                    titre = f"SYSTÈME D'ÉTAT CIVIL - SOUS-PRÉFECTURE DE {nom_sp}"
+        
+        # On injecte nos variables dans le contexte de la page
+        context['dynamic_header_title'] = titre
+        context['dynamic_header_logo'] = logo_url
+        
+        return context
+
+   
+
+
     def index(self, request, extra_context=None):
         if request.user.is_superuser:
             structure = Structure.objects.first()
             qs_naissances = ActeNaissance.objects.all()
             qs_mariages = ActeMariage.objects.all()
         elif hasattr(request.user, 'profil'):
-            sous_pref_agent = request.user.profil.structure.sous_prefecture
             structure = request.user.profil.structure
-            qs_naissances = ActeNaissance.objects.filter(structure__sous_prefecture=sous_pref_agent)
-            qs_mariages = ActeMariage.objects.filter(structure__sous_prefecture=sous_pref_agent)
+            if structure.commune:
+                qs_naissances = ActeNaissance.objects.filter(structure__commune=structure.commune)
+                qs_mariages = ActeMariage.objects.filter(structure__commune=structure.commune)
+            else:
+                qs_naissances = ActeNaissance.objects.filter(structure__sous_prefecture=structure.sous_prefecture)
+                qs_mariages = ActeMariage.objects.filter(structure__sous_prefecture=structure.sous_prefecture)
         else:
             structure = None
             qs_naissances = ActeNaissance.objects.none()
@@ -300,8 +457,8 @@ class CustomAdminSite(admin.AdminSite):
         db_path = os.path.join(settings.BASE_DIR, 'db.sqlite3')
         return FileResponse(open(db_path, 'rb'), as_attachment=True, filename=f'sauvegarde_etat_civil_{timezone.now().strftime("%d_%m_%Y")}.sqlite3')
 
-    def generer_qr_code(self, titre, numero, nom, date, sp):
-        qr_data = f"{titre}\nN°: {numero}\nNoms: {nom}\nDate: {date}\nDélivré par: SP {sp}"
+    def generer_qr_code(self, titre, numero, nom, date, tutelle):
+        qr_data = f"{titre}\nN°: {numero}\nNoms: {nom}\nDate: {date}\nDélivré par: {tutelle}"
         qr = qrcode.QRCode(version=1, box_size=10, border=1)
         qr.add_data(qr_data); qr.make(fit=True)
         img = qr.make_image(fill_color="black", back_color="white")
@@ -364,56 +521,65 @@ class CustomAdminSite(admin.AdminSite):
 
     def imprimer_copie_integrale(self, request, pk):
         a = get_object_or_404(ActeNaissance, pk=pk); s = a.structure
-        qr = self.generer_qr_code("COPIE INTÉGRALE", a.numero_registre, f"{a.nom_enfant} {a.prenoms_enfant}" if a.prenoms_enfant else f"{a.nom_enfant}", timezone.now().strftime('%d/%m/%Y'), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("COPIE INTÉGRALE", a.numero_registre, f"{a.nom_enfant} {a.prenoms_enfant}" if a.prenoms_enfant else f"{a.nom_enfant}", timezone.now().strftime('%d/%m/%Y'), tutelle)
         return HttpResponse(render_to_string('registre/copie_integrale_print.html', {'a': a, 's': s, 'qr_base64': qr}))
 
     def imprimer_acte_mariage(self, request, pk):
         m = get_object_or_404(ActeMariage, pk=pk); s = m.structure
-        qr = self.generer_qr_code("MARIAGE", m.numero_registre, f"{m.nom_prenoms_epoux} & {m.nom_prenoms_epouse}", m.date_etablissement.strftime('%d/%m/%Y'), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("MARIAGE", m.numero_registre, f"{m.nom_prenoms_epoux} & {m.nom_prenoms_epouse}", m.date_etablissement.strftime('%d/%m/%Y'), tutelle)
         return HttpResponse(render_to_string('registre/acte_mariage_print.html', {'m': m, 's': s, 'qr_base64': qr}))
 
     def imprimer_registre_annuel(self, request):
         annee = request.GET.get('annee', str(timezone.now().year))
         
         if not request.user.is_superuser and hasattr(request.user, 'profil'):
-            sous_pref_agent = request.user.profil.structure.sous_prefecture
-            actes = ActeNaissance.objects.filter(annee_registre=annee, structure__sous_prefecture=sous_pref_agent).order_by('numero_registre')
             structure = request.user.profil.structure
+            if structure.commune:
+                actes = ActeNaissance.objects.filter(annee_registre=annee, structure__commune=structure.commune).order_by('structure__nom_centre', 'numero_registre')
+            else:
+                actes = ActeNaissance.objects.filter(annee_registre=annee, structure__sous_prefecture=structure.sous_prefecture).order_by('structure__nom_centre', 'numero_registre')
         else:
-            actes = ActeNaissance.objects.filter(annee_registre=annee).order_by('numero_registre')
-            structure = Structure.objects.first()
+            actes = ActeNaissance.objects.filter(annee_registre=annee).order_by('structure__nom_centre', 'numero_registre')
 
-        return HttpResponse(render_to_string('registre/registre_annuel_print.html', {'actes': actes, 'structure': structure, 'annee': annee, 'total': actes.count(), 'date_edition': timezone.now()}))
+        return HttpResponse(render_to_string('registre/registre_annuel_print.html', {'actes': actes, 'annee': annee, 'total': actes.count(), 'date_edition': timezone.now()}))
 
     def imprimer_certificat_celibat(self, request, pk):
         c = get_object_or_404(CertificatCelibat, pk=pk); s = c.structure
-        qr = self.generer_qr_code("CÉLIBAT", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("CÉLIBAT", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), tutelle)
         return HttpResponse(render_to_string('registre/certificat_celibat_print.html', {'c': c, 's': s, 'qr_base64': qr}))
 
     def imprimer_certificat_non_divorce(self, request, pk):
         c = get_object_or_404(CertificatNonDivorce, pk=pk); s = c.structure
-        qr = self.generer_qr_code("NON DIVORCE", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("NON DIVORCE", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), tutelle)
         return HttpResponse(render_to_string('registre/certificat_non_divorce_print.html', {'c': c, 's': s, 'qr_base64': qr}))
 
     def imprimer_certificat_non_remariage(self, request, pk):
         c = get_object_or_404(CertificatNonRemariage, pk=pk); s = c.structure
-        qr = self.generer_qr_code("NON REMARIAGE", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("NON REMARIAGE", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), tutelle)
         return HttpResponse(render_to_string('registre/certificat_non_remariage_print.html', {'c': c, 's': s, 'qr_base64': qr}))
 
     def imprimer_certificat_non_separation(self, request, pk):
         c = get_object_or_404(CertificatNonSeparationCorps, pk=pk); s = c.structure
-        qr = self.generer_qr_code("NON SÉPARATION", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("NON SÉPARATION", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), tutelle)
         return HttpResponse(render_to_string('registre/certificat_non_separation_print.html', {'c': c, 's': s, 'qr_base64': qr}))
 
     def imprimer_certificat_vie(self, request, pk):
         c = get_object_or_404(CertificatVie, pk=pk); s = c.structure
-        qr = self.generer_qr_code("CERTIFICAT DE VIE", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("CERTIFICAT DE VIE", c.numero_certificat, c.nom_prenoms, c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement), tutelle)
         return HttpResponse(render_to_string('registre/certificat_vie_print.html', {'c': c, 's': s, 'qr_base64': qr}))
 
     def imprimer_certificat_non_deces(self, request, pk):
         c = get_object_or_404(CertificatNonDeces, pk=pk); s = c.structure
         date_estab = c.date_etablissement.strftime('%d/%m/%Y') if hasattr(c.date_etablissement, 'strftime') else str(c.date_etablissement)
-        qr = self.generer_qr_code("NON DÉCLARATION DÉCÈS", c.numero_certificat, c.nom_defunt, date_estab, s.sous_prefecture if s else '')
+        tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
+        qr = self.generer_qr_code("NON DÉCLARATION DÉCÈS", c.numero_certificat, c.nom_defunt, date_estab, tutelle)
         return HttpResponse(render_to_string('registre/certificat_non_deces_print.html', {'c': c, 's': s, 'qr_base64': qr}))
 
     def get_urls(self):
@@ -435,10 +601,18 @@ class CustomAdminSite(admin.AdminSite):
         return custom_urls + urls
 
 custom_admin_site = CustomAdminSite(name='admin')
-custom_admin_site.register(User, CustomUserAdmin); custom_admin_site.register(Group, GroupAdmin); custom_admin_site.register(Structure)
-custom_admin_site.register(ActeNaissance, ActeNaissanceAdmin); custom_admin_site.register(ActeMariage, ActeMariageAdmin)
-custom_admin_site.register(CertificatResidence, CertificatResidenceAdmin); custom_admin_site.register(CertificatCelibat, CertificatCelibatAdmin)
-custom_admin_site.register(CertificatNonDivorce, CertificatNonDivorceAdmin); custom_admin_site.register(CertificatNonRemariage, CertificatNonRemariageAdmin)
-custom_admin_site.register(CertificatNonSeparationCorps, CertificatNonSeparationCorpsAdmin); custom_admin_site.register(CertificatVie, CertificatVieAdmin)
+
+# ENREGISTREMENTS DES MODÈLES DANS LE DASHBOARD
+custom_admin_site.register(User, CustomUserAdmin)
+custom_admin_site.register(Group, GroupAdmin)
+custom_admin_site.register(Structure, StructureAdmin)
+custom_admin_site.register(ActeNaissance, ActeNaissanceAdmin)
+custom_admin_site.register(ActeMariage, ActeMariageAdmin)
+custom_admin_site.register(CertificatResidence, CertificatResidenceAdmin)
+custom_admin_site.register(CertificatCelibat, CertificatCelibatAdmin)
+custom_admin_site.register(CertificatNonDivorce, CertificatNonDivorceAdmin)
+custom_admin_site.register(CertificatNonRemariage, CertificatNonRemariageAdmin)
+custom_admin_site.register(CertificatNonSeparationCorps, CertificatNonSeparationCorpsAdmin)
+custom_admin_site.register(CertificatVie, CertificatVieAdmin)
 custom_admin_site.register(CertificatNonDeces, CertificatNonDecesAdmin)
 custom_admin_site.register(ActeDeces, ActeDecesAdmin)

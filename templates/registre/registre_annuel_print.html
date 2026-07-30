@@ -8,58 +8,99 @@
         @page { size: A4 landscape; margin: 10mm; }
         
         body { font-family: Arial, sans-serif; font-size: 12px; }
-        .page-garde { text-align: center; margin-top: 150px; page-break-after: always; }
+        
+        /* Style des pages de garde et sauts de page */
+        .page-garde { text-align: center; margin-top: 100px; }
+        .saut-de-page { page-break-before: always; }
+        
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         
         /* Marges réduites pour que tout rentre */
         th, td { border: 1px solid black; padding: 4px 6px; text-align: left; line-height: 1.2; }
         th { background-color: #f2f2f2; text-transform: uppercase; font-size: 11px; }
+        
         .header { text-align: center; text-transform: uppercase; }
+        .entete-admin h3 { margin: 5px 0; font-size: 16px; font-weight: normal; }
         
         @media print { .btn-print { display: none !important; } }
     </style>
 </head>
 <body onload="window.print()">
+    <!-- Bouton d'impression -->
     <button onclick="window.print()" class="btn-print" style="position: fixed; top: 20px; right: 20px; padding: 10px 15px; background: #28a745; color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; z-index: 1000;">🖨️ Imprimer</button>
 
-    <div class="page-garde">
-        <div class="header">
-            <h2>République de Côte d'Ivoire</h2>
-            <h3>{{ structure.region }}</h3>
-            <h4>{{ structure.nom_sous_prefecture }}</h4>
-        </div>
-        <h1 style="margin-top: 80px;">REGISTRE DES ACTES DE NAISSANCE</h1>
-        <h2 style="font-size: 40px;">ANNÉE {{ annee }}</h2>
-        <p style="margin-top: 50px; font-size: 14px;">Nombre d'actes contenus dans le présent registre : <strong style="font-size: 16px;">{{ total }}</strong></p>
-    </div>
+    <!-- REGROUPEMENT DES ACTES PAR CENTRE D'ÉTAT CIVIL -->
+    {% regroup actes by structure as actes_par_centre %}
 
-    <h2 class="header">Récapitulatif des actes de l'année {{ annee }}</h2>
-    <table>
-        <thead>
-            <tr>
-                <th style="width: 15%;">N° Acte Complet</th>
-                <th style="width: 25%;">Nom et Prénoms</th>
-                <th style="width: 25%;">Date de Naissance</th>
-                <th style="width: 35%;">Père / Mère</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for acte in actes %}
-            <tr>
-                <td><strong>{{ acte.numero_registre }}</strong> {% if acte.date_declaration %}du {{ acte.date_declaration|date:"d/m/Y" }}{% endif %}</td>
-                <td><strong style="text-transform: uppercase;">{{ acte.nom_enfant }}</strong> {{ acte.prenoms_enfant }}</td>
-                <td>{{ acte.date_naissance }}</td>
-                <td><strong>P:</strong> {{ acte.nom_pere }}<br><strong>M:</strong> {{ acte.nom_mere }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="4" style="text-align: center; padding: 20px; font-style: italic;">Aucun acte enregistré pour cette année.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    
-    <p style="margin-top: 30px; text-align: right; font-size: 13px; line-height: 1.5;">
-        Arrêté le présent registre à la somme de <strong>{{ total }}</strong> actes.<br>
-        Fait à {{ structure.ville_sous_prefecture }}, le {{ date_edition|date:"d F" }} deux <strong>mil</strong> vingt-six.
-    </p>
+    {% for centre in actes_par_centre %}
+        
+        <!-- ========================================== -->
+        <!-- 1. PAGE DE GARDE DU CENTRE                 -->
+        <!-- ========================================== -->
+        <div class="page-garde {% if not forloop.first %}saut-de-page{% endif %}">
+            <div class="header entete-admin">
+                <h2 style="font-size: 24px; margin-bottom: 20px;">RÉPUBLIQUE DE CÔTE D'IVOIRE</h2>
+                <h3><strong>Région :</strong> {{ centre.grouper.region|default:"-"|upper }}</h3>
+                <h3><strong>Département :</strong> {{ centre.grouper.prefecture|default:"-"|upper }}</h3>
+                
+                <!-- Gestion Mairie vs Sous-Préfecture -->
+                {% if centre.grouper.commune %}
+                    <h3><strong>Commune :</strong> {{ centre.grouper.commune|upper }}</h3>
+                {% else %}
+                    <h3><strong>Sous-Préfecture :</strong> {{ centre.grouper.sous_prefecture|default:"-"|upper }}</h3>
+                {% endif %}
+                
+                <h3 style="margin-top: 20px; font-size: 18px;"><strong>Centre d'État Civil :</strong> {{ centre.grouper.nom_centre|upper }}</h3>
+            </div>
+            
+            <h1 style="margin-top: 60px; font-size: 32px;">REGISTRE DES ACTES DE NAISSANCE</h1>
+            <h2 style="font-size: 40px;">ANNÉE {{ annee }}</h2>
+            <p style="margin-top: 40px; font-size: 14px;">Nombre d'actes contenus dans ce centre : <strong style="font-size: 16px;">{{ centre.list|length }}</strong></p>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- 2. TABLEAU DES ACTES DU CENTRE             -->
+        <!-- ========================================== -->
+        <div class="saut-de-page">
+            <h2 class="header">Récapitulatif des actes - {{ centre.grouper.nom_centre|upper }} (Année {{ annee }})</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 15%;">N° Acte Complet</th>
+                        <th style="width: 25%;">Nom et Prénoms</th>
+                        <th style="width: 25%;">Date de Naissance</th>
+                        <th style="width: 35%;">Père / Mère</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for acte in centre.list %}
+                    <tr>
+                        <td><strong>{{ acte.numero_registre }}</strong> {% if acte.date_declaration %}du {{ acte.date_declaration|date:"d/m/Y" }}{% endif %}</td>
+                        <td><strong style="text-transform: uppercase;">{{ acte.nom_enfant }}</strong> {{ acte.prenoms_enfant }}</td>
+                        <td>{{ acte.date_naissance }}</td>
+                        <td><strong>P:</strong> {{ acte.nom_pere|default:"Inconnu" }}<br><strong>M:</strong> {{ acte.nom_mere|default:"Inconnue" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            
+            <!-- PIED DE PAGE ET CLÔTURE DU REGISTRE -->
+            <p style="margin-top: 30px; text-align: right; font-size: 13px; line-height: 1.5;">
+                Arrêté le présent registre à la somme de <strong>{{ centre.list|length }}</strong> actes.<br>
+                Fait à {{ centre.grouper.commune|default:centre.grouper.sous_prefecture }}, le {{ date_edition|date:"d F" }} deux <strong>mil</strong> vingt-six.
+            </p>
+        </div>
+
+    {% empty %}
+        <!-- Si aucun acte n'existe dans la base de données -->
+        <div class="page-garde">
+            <div class="header">
+                <h2>RÉPUBLIQUE DE CÔTE D'IVOIRE</h2>
+            </div>
+            <h1 style="margin-top: 80px;">REGISTRE DES ACTES DE NAISSANCE</h1>
+            <h2 style="font-size: 40px;">ANNÉE {{ annee }}</h2>
+            <p>Aucun acte enregistré pour cette année.</p>
+        </div>
+    {% endfor %}
 </body>
 </html>

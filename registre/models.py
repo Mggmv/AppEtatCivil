@@ -2,22 +2,33 @@ import re
 import datetime
 from django.db import models
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 
-# ==========================================
-# 1. STRUCTURES ET SÉCURITÉ
-# ==========================================
 class Structure(models.Model):
     region = models.CharField(max_length=100, verbose_name="Région", null=True, blank=True, help_text="Ex: DU CAVALLY")
     prefecture = models.CharField(max_length=100, verbose_name="Département / Préfecture")
-    sous_prefecture = models.CharField(max_length=100, verbose_name="Sous-Préfecture")
+    sous_prefecture = models.CharField(max_length=100, verbose_name="Sous-Préfecture", null=True, blank=True)
+    commune = models.CharField(max_length=100, verbose_name="Commune / Mairie", null=True, blank=True)
     nom_centre = models.CharField(max_length=100, verbose_name="Nom du centre")
+    
+    # Le texte d'aide précise maintenant que c'est réservé aux communes
+    logo = models.ImageField(upload_to='logos_structures/', null=True, blank=True, verbose_name="Logo (Communes uniquement)", help_text="Importez le logo officiel uniquement pour les Mairies/Communes.")
 
     class Meta:
         verbose_name = "Structure Administrative"
         verbose_name_plural = "Structures Administratives"
 
     def __str__(self):
-        return f"{self.prefecture} > {self.sous_prefecture} > {self.nom_centre}"
+        tutelle = self.commune if self.commune else self.sous_prefecture
+        return f"{self.prefecture} > {tutelle} > {self.nom_centre}"
+
+    # NOUVEAU : VERROUILLAGE SÉCURITÉ
+    def clean(self):
+        super().clean()
+        # Si le champ 'commune' est vide (donc c'est une Sous-Préfecture) et qu'un logo est ajouté : on bloque.
+        if not self.commune and self.logo:
+            raise ValidationError({'logo': "Interdit : Le logo est strictement réservé aux Mairies/Communes. Une Sous-Préfecture ne doit pas avoir de logo spécifique."})
+
 
 class AgentProfil(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profil', verbose_name="Utilisateur")

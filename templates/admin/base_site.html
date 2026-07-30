@@ -9,15 +9,22 @@
 {% block branding %}
 <div style="display: flex; align-items: center; gap: 15px; padding: 5px 0;">
     
-    <img src="{% static 'registre/logo.png' %}" alt="Armoiries CI" 
-         style="height: 55px; width: auto; background-color: white; border-radius: 4px; padding: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+    <!-- Affichage dynamique du logo (Mairie) ou du logo par défaut (Armoiries) -->
+    {% if dynamic_header_logo %}
+        <img src="{{ dynamic_header_logo }}" alt="Logo Mairie" 
+             style="height: 55px; width: auto; background-color: white; border-radius: 4px; padding: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+    {% else %}
+        <!-- Chemin vers l'image par défaut (Armoiries) -->
+        <img src="{% static 'registre/logo.png' %}" alt="Armoiries CI" 
+             style="height: 55px; width: auto; background-color: white; border-radius: 4px; padding: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+    {% endif %}
     
     <div style="display: flex; flex-direction: column; line-height: 1.2;">
         <h1 id="site-name" style="margin: 0; font-size: 19px; font-weight: bold; color: #f5dd5d; text-transform: uppercase;">
             République de Côte d'Ivoire
         </h1>
         <span style="color: rgba(255,255,255,0.9); font-size: 14px; font-weight: normal; text-transform: uppercase;">
-            Système d'État Civil - {{ nom_structure_dynamique }}
+            {{ dynamic_header_title|default:"Système d'État Civil - Administration Centrale" }}
         </span>
     </div>
 

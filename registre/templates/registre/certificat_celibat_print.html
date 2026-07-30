@@ -7,8 +7,7 @@
     <style>
         @page { size: A4; margin: 0; }
         body { 
-            font-family: "Times New Roman", Times, serif; 
-            font-size: 14pt; 
+            font-family: "Times New Roman", Times, serif; font-size: 14pt; 
             margin: 0; padding: 0; color: black; 
             background-color: #f0f0f0; display: flex; justify-content: center;
         }
@@ -21,23 +20,17 @@
             width: 14cm; opacity: 0.06; z-index: 0; pointer-events: none;
         }
         .contenu { position: relative; z-index: 1; }
-        
-        .header { display: flex; justify-content: space-between; margin-bottom: 30px; }
-        .bloc-gauche { text-align: center; width: 45%; font-weight: bold; text-transform: uppercase; font-size: 12pt; }
+        .header { display: flex; justify-content: space-between; margin-bottom: 30px; align-items: flex-start; }
+        .bloc-gauche { text-align: center; width: 45%; font-weight: bold; text-transform: uppercase; font-size: 12pt; line-height: 1.3; }
         .bloc-droite { text-align: center; width: 45%; font-size: 12pt; }
-        
         .titre-doc { text-align: center; font-size: 18pt; font-weight: bold; text-decoration: underline; margin: 30px 0; }
-        
-        .loi-bloc { line-height: 0.9; margin-bottom: 20px; } 
-        
+        .loi-bloc { line-height: 1.0; margin-bottom: 20px; font-size: 12pt; } 
         .table-info { width: 100%; margin-top: 15px; border-collapse: collapse; }
         .table-info td { padding: 3px 5px; vertical-align: top; }
         .label { width: 30%; font-weight: normal; }
         .colon { width: 5%; text-align: center; }
         .valeur { width: 65%; font-weight: bold; }
-        
         .signature-zone { text-align: right; padding-right: 20px; line-height: 1.0; }
-        
         @media print { body { background: none; } .btn-print { display: none !important; } }
     </style>
 </head>
@@ -48,9 +41,13 @@
             
             <div class="header">
                 <div class="bloc-gauche">
-                    RÉGION DU {{ s.region|upper }}<br>-----------<br>
-                    DÉPARTEMENT DE {{ s.prefecture|upper }}<br>-----------<br>
-                    SOUS-PRÉFECTURE DE {{ s.sous_prefecture|upper }}<br>-----------<br><br>
+                    RÉGION DU {% if s.region and s.region|lower != 'none' %}{{ s.region|upper }}{% endif %}<br>-----------<br>
+                    DÉPARTEMENT DE {% if s.prefecture and s.prefecture|lower != 'none' %}{{ s.prefecture|upper }}{% endif %}<br>-----------<br>
+                    {% if s.commune and s.commune|lower != 'none' %}
+                        COMMUNE DE {{ s.commune|upper }}
+                    {% else %}
+                        SOUS-PRÉFECTURE DE {% if s.sous_prefecture and s.sous_prefecture|lower != 'none' %}{{ s.sous_prefecture|upper }}{% endif %}
+                    {% endif %}<br>-----------<br><br>
                     N° {{ c.numero_certificat|default:"........" }}
                 </div>
                 <div class="bloc-droite">
@@ -62,7 +59,7 @@
             
             <h1 class="titre-doc">CERTIFICAT DE CÉLIBAT</h1>
             
-            <p>Nous, Monsieur <strong>{{ c.nom_officier }}</strong>, Sous-préfet de {{ s.sous_prefecture }} (Côte d’Ivoire) ;</p>
+            <p>Nous, Monsieur <strong>{{ c.nom_officier }}</strong>, {% if s.commune and s.commune|lower != 'none' %}Maire{% else %}Sous-préfet{% endif %} de {% if s.commune and s.commune|lower != 'none' %}{{ s.commune }}{% else %}{{ s.sous_prefecture }}{% endif %} (Côte d’Ivoire) ;</p>
             <p>En notre qualité d’Officier de l’état civil ;</p>
             
             <div class="loi-bloc">
@@ -97,7 +94,7 @@
                     <p style="font-size: 9pt; margin-top: 5px;">Validation numérique</p>
                 </div>
                 <div class="signature-zone">
-                    <div style="margin-bottom: 10px;">Fait à <strong>{{ s.sous_prefecture|upper }}</strong>, le {{ c.date_etablissement|date:"d F Y" }}</div>
+                    <div style="margin-bottom: 10px;">Fait à <strong>{% if s.commune and s.commune|lower != 'none' %}{{ s.commune|upper }}{% else %}{{ s.sous_prefecture|upper }}{% endif %}</strong>, le {{ c.date_etablissement|date:"d F Y" }}</div>
                     <strong style="display: block; margin-bottom: 15px;">L'Officier de l'État Civil</strong>
                     <div style="font-style: italic; font-size: 12pt;">(Signature et Sceau)</div>
                 </div>

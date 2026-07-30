@@ -29,7 +29,7 @@
         }
         .header-gauche, .header-droite { width: 38%; text-align: center; font-weight: bold; font-size: 10pt; line-height: 1.3; }
         .header-centre { width: 24%; text-align: center; }
-        .header-centre img { width: 80px; height: auto; }
+        .header-centre img { max-width: 90px; max-height: 90px; height: auto; }
         .devise { font-style: italic; font-weight: normal; }
 
         .colonnes-container { display: flex; width: 100%; z-index: 1; }
@@ -78,16 +78,24 @@
 </head>
 <body>
     <div class="cadre">
-        <img src="Mon_Projet/../{% static 'registre/armoirie ci.png' %}" class="armoiries-filigrane" alt="Filigrane">
+        <img src="{% static 'registre/armoirie ci.png' %}" class="armoiries-filigrane" alt="Filigrane">
 
         <div class="header-trois-colonnes">
             <div class="header-gauche">
-                RÉGION DU {{ s.region|upper }}<br>
-                DÉPARTEMENT DE {{ s.prefecture|upper }}<br>
-                SOUS-PRÉFECTURE DE {{ s.sous_prefecture|upper }}
+                RÉGION DU {% if s.region and s.region|lower != 'none' %}{{ s.region|upper }}{% endif %}<br>
+                DÉPARTEMENT DE {% if s.prefecture and s.prefecture|lower != 'none' %}{{ s.prefecture|upper }}{% endif %}<br>
+                {% if s.commune and s.commune|lower != 'none' %}
+                    COMMUNE DE {{ s.commune|upper }}
+                {% else %}
+                    SOUS-PRÉFECTURE DE {% if s.sous_prefecture and s.sous_prefecture|lower != 'none' %}{{ s.sous_prefecture|upper }}{% endif %}
+                {% endif %}
             </div>
             <div class="header-centre">
-                <img src="{% static 'registre/logo.png' %}" alt="Logo">
+                {% if s.commune and s.commune|lower != 'none' and s.logo %}
+                    <img src="{{ s.logo.url }}" alt="Logo Mairie">
+                {% else %}
+                    <img src="{% static 'registre/logo.png' %}" alt="Logo CI">
+                {% endif %}
             </div>
             <div class="header-droite">
                 RÉPUBLIQUE DE CÔTE D'IVOIRE<br>
@@ -102,7 +110,7 @@
                 <div class="naissance-de">
                     Naissance de :<br>
                     <strong>
-                        {% if a.prenoms_enfant and a.prenoms_enfant != 'None' and a.prenoms_enfant != 'none' %}
+                        {% if a.prenoms_enfant and a.prenoms_enfant|lower != 'none' %}
                             {{ a.prenoms_enfant|title }}<br><span style="text-transform: uppercase;">{{ a.nom_enfant|upper }}</span>
                         {% else %}
                             <span style="text-transform: uppercase;">{{ a.nom_enfant|upper }}</span>
@@ -110,28 +118,28 @@
                     </strong>
                 </div>
                 
-                {% if a.transcription_justice and a.transcription_justice != 'None' and a.transcription_justice != '' %}
+                {% if a.transcription_justice and a.transcription_justice|lower != 'none' %}
                 <div class="mentions-texte">
                     {{ a.transcription_justice|linebreaksbr }}
                 </div>
                 {% endif %}
 
-                {% if a.date_mariage and a.date_mariage != 'None' and a.date_mariage != '' or a.dissolution_mariage and a.dissolution_mariage != 'None' and a.dissolution_mariage != '' or a.date_deces and a.date_deces != 'None' and a.date_deces != '' %}
+                {% if a.date_mariage and a.date_mariage|lower != 'none' or a.dissolution_mariage and a.dissolution_mariage|lower != 'none' or a.date_deces and a.date_deces|lower != 'none' %}
                     <div class="mentions-marginales-gauche" style="border-top: 1px solid #ccc; padding-top: 10px; margin-top: 5px;">
                         
-                        {% if a.date_mariage and a.date_mariage != 'None' and a.date_mariage != '' %}
+                        {% if a.date_mariage and a.date_mariage|lower != 'none' %}
                             <div class="mention-item">
                                 Marié(e) le <strong>{{ a.date_mariage }}</strong> avec <strong>{{ a.conjoint_mariage }}</strong>
                             </div>
                         {% endif %}
                         
-                        {% if a.dissolution_mariage and a.dissolution_mariage != 'None' and a.dissolution_mariage != '' %}
+                        {% if a.dissolution_mariage and a.dissolution_mariage|lower != 'none' %}
                             <div class="mention-item">
                                 Mariage dissous le <strong>{{ a.dissolution_mariage }}</strong>
                             </div>
                         {% endif %}
                         
-                        {% if a.date_deces and a.date_deces != 'None' and a.date_deces != '' %}
+                        {% if a.date_deces and a.date_deces|lower != 'none' %}
                             <div class="mention-item">
                                 Décédé(e) le <strong>{{ a.date_deces }}</strong> à <strong>{{ a.lieu_deces }}</strong>
                             </div>
@@ -145,19 +153,18 @@
                 <div class="titre-copie">COPIE INTÉGRALE</div>
                 <div class="sous-titre-copie">
                     Du registre des Actes de l'état civil de la<br>
-                    Sous-préfecture de {{ s.sous_prefecture|title }} pour l'année {{ a.annee_registre }}
+                    {% if s.commune and s.commune|lower != 'none' %}Commune de {{ s.commune|title }}{% else %}Sous-préfecture de {{ s.sous_prefecture|title }}{% endif %} pour l'année {{ a.annee_registre }}
                 </div>
 
                 <table class="table-transcription">
                     <tr><td class="td-num">1.</td><td class="td-label">Le</td><td class="td-valeur">{{ a.infos_naissance_lettres }}</td></tr>
                     <tr><td class="td-num">2.</td><td class="td-label">à</td><td class="td-valeur">{% if a.heure_naissance %}{{ a.heure_naissance_lettres }}{% else %}................................................{% endif %}</td></tr>
                     
-                    <!-- CORRECTION : Suppression du filtre |upper pour conserver le mode de saisie -->
-                    <tr><td class="td-num">3.</td><td class="td-label">est né(e) à</td><td class="td-valeur">{% if a.lieu_naissance and a.lieu_naissance != "None" %}{{ a.lieu_naissance }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">3.</td><td class="td-label">est né(e) à</td><td class="td-valeur">{% if a.lieu_naissance and a.lieu_naissance|lower != 'none' %}{{ a.lieu_naissance }}{% else %}................................................{% endif %}</td></tr>
                     
-                    <tr><td class="td-num">4.</td><td class="td-label">sous-préfecture de</td><td class="td-valeur">{{ s.sous_prefecture|title }}</td></tr>
+                    <tr><td class="td-num">4.</td><td class="td-label">{% if s.commune and s.commune|lower != 'none' %}commune de{% else %}sous-préfecture de{% endif %}</td><td class="td-valeur">{% if s.commune and s.commune|lower != 'none' %}{{ s.commune|title }}{% else %}{{ s.sous_prefecture|title }}{% endif %}</td></tr>
                     <tr><td class="td-num">5.</td><td class="td-label">l'enfant</td><td class="td-valeur">
-                        {% if a.prenoms_enfant and a.prenoms_enfant != 'None' and a.prenoms_enfant != 'none' %}
+                        {% if a.prenoms_enfant and a.prenoms_enfant|lower != 'none' %}
                             <span style="text-transform: none; font-weight: bold;">{{ a.prenoms_enfant|title }}</span>
                         {% else %}
                             <span style="text-transform: uppercase; font-weight: bold;">{{ a.nom_enfant|upper }}</span>
@@ -165,22 +172,21 @@
                     </td></tr>
                     <tr><td class="td-num">6.</td><td class="td-label">du sexe</td><td class="td-valeur">{% if a.sexe == 'M' %}Masculin{% else %}Féminin{% endif %}</td></tr>
                     
-                    <tr><td class="td-num">7.</td><td class="td-label">ayant pour père</td><td class="td-valeur">{% if a.nom_pere and a.nom_pere != "None" %}{{ a.nom_pere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">8.</td><td class="td-label">né le / vers</td><td class="td-valeur">{% if a.date_naissance_pere and a.date_naissance_pere != "None" %}{{ a.date_naissance_pere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">9.</td><td class="td-label">Profession</td><td class="td-valeur">{% if a.profession_pere and a.profession_pere != "None" %}{{ a.profession_pere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">10.</td><td class="td-label">domicilié à</td><td class="td-valeur">{% if a.domicile_pere and a.domicile_pere != "None" %}{{ a.domicile_pere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">11.</td><td class="td-label">nationalité</td><td class="td-valeur">{% if a.nationalite_pere and a.nationalite_pere != "None" %}{{ a.nationalite_pere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">7.</td><td class="td-label">ayant pour père</td><td class="td-valeur">{% if a.nom_pere and a.nom_pere|lower != 'none' %}{{ a.nom_pere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">8.</td><td class="td-label">né le / vers</td><td class="td-valeur">{% if a.date_naissance_pere and a.date_naissance_pere|lower != 'none' %}{{ a.date_naissance_pere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">9.</td><td class="td-label">Profession</td><td class="td-valeur">{% if a.profession_pere and a.profession_pere|lower != 'none' %}{{ a.profession_pere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">10.</td><td class="td-label">domicilié à</td><td class="td-valeur">{% if a.domicile_pere and a.domicile_pere|lower != 'none' %}{{ a.domicile_pere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">11.</td><td class="td-label">nationalité</td><td class="td-valeur">{% if a.nationalite_pere and a.nationalite_pere|lower != 'none' %}{{ a.nationalite_pere }}{% else %}................................................{% endif %}</td></tr>
                     
-                    <tr><td class="td-num">12.</td><td class="td-label">et pour mère</td><td class="td-valeur">{% if a.nom_mere and a.nom_mere != "None" %}{{ a.nom_mere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">13.</td><td class="td-label">née le / vers</td><td class="td-valeur">{% if a.date_naissance_mere and a.date_naissance_mere != "None" %}{{ a.date_naissance_mere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">14.</td><td class="td-label">Profession</td><td class="td-valeur">{% if a.profession_mere and a.profession_mere != "None" %}{{ a.profession_mere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">15.</td><td class="td-label">domiciliée à</td><td class="td-valeur">{% if a.domicile_mere and a.domicile_mere != "None" %}{{ a.domicile_mere }}{% else %}................................................{% endif %}</td></tr>
-                    <tr><td class="td-num">16.</td><td class="td-label">nationalité</td><td class="td-valeur">{% if a.nationalite_mere and a.nationalite_mere != "None" %}{{ a.nationalite_mere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">12.</td><td class="td-label">et pour mère</td><td class="td-valeur">{% if a.nom_mere and a.nom_mere|lower != 'none' %}{{ a.nom_mere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">13.</td><td class="td-label">née le / vers</td><td class="td-valeur">{% if a.date_naissance_mere and a.date_naissance_mere|lower != 'none' %}{{ a.date_naissance_mere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">14.</td><td class="td-label">Profession</td><td class="td-valeur">{% if a.profession_mere and a.profession_mere|lower != 'none' %}{{ a.profession_mere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">15.</td><td class="td-label">domiciliée à</td><td class="td-valeur">{% if a.domicile_mere and a.domicile_mere|lower != 'none' %}{{ a.domicile_mere }}{% else %}................................................{% endif %}</td></tr>
+                    <tr><td class="td-num">16.</td><td class="td-label">nationalité</td><td class="td-valeur">{% if a.nationalite_mere and a.nationalite_mere|lower != 'none' %}{{ a.nationalite_mere }}{% else %}................................................{% endif %}</td></tr>
                     
                     <tr><td class="td-num">17.</td><td class="td-label">dressé le</td><td class="td-valeur">{% if a.date_declaration %}{{ a.date_declaration_lettres }}{% else %}................................................{% endif %}</td></tr>
                     <tr><td class="td-num">18.</td><td class="td-label">à</td><td class="td-valeur">................................................</td></tr>
                     
-                    <!-- CORRECTION : Ajout du déclarant (Ligne 19) -->
                     <tr>
                         <td class="td-num"><span style="text-decoration: underline;">19</span>.</td>
                         <td class="td-label">sur la déclaration de</td>
@@ -196,16 +202,14 @@
                     <tr><td class="td-num">20.</td><td class="td-label">reçue en langue</td><td class="td-valeur">................................................</td></tr>
                     <tr><td class="td-num">21.</td><td class="td-label">avec l'assistance de</td><td class="td-valeur">................................................</td></tr>
                     
-                    <!-- CORRECTION : Ajout du nom de l'officier qui a créé l'acte (Ligne 22) -->
                     <tr>
                         <td class="td-num">22.</td>
-                        <td colspan="2">Par Nous, <strong>{% if a.nom_officier_creation and a.nom_officier_creation != 'None' %}{{ a.nom_officier_creation|upper }}{% else %}................................................{% endif %}</strong>, Officier de l'état civil.</td>
+                        <td colspan="2">Par Nous, <strong>{% if a.nom_officier_creation and a.nom_officier_creation|lower != 'none' %}{{ a.nom_officier_creation|upper }}{% else %}................................................{% endif %}</strong>, Officier de l'état civil.</td>
                     </tr>
                     
                     <tr><td class="td-num">23.</td><td colspan="2">Lecture faite, et le déclarant invité à lire l'acte.</td></tr>
                     <tr><td class="td-num">24.</td><td colspan="2">L'acte ayant été traduit par l'interprète.</td></tr>
                     
-                    <!-- CORRECTION : Ajout des signataires (Ligne 25) -->
                     <tr>
                         <td class="td-num">25.</td>
                         <td colspan="2" style="padding-bottom: 5px;">
@@ -222,8 +226,8 @@
                 </table>
 
                 <div class="texte-certification">
-                    Pour copie certifiée conforme, par nous, <strong>{% if a.nom_sous_prefet and a.nom_sous_prefet != 'None' %}{{ a.nom_sous_prefet|upper }}{% else %}................................................{% endif %}</strong>,<br>
-                    Sous-préfet, Officier d’état civil de la Circonscription Administrative de {{ s.sous_prefecture|upper }}.
+                    Pour copie certifiée conforme, par nous, <strong>{% if a.nom_sous_prefet and a.nom_sous_prefet|lower != 'none' %}{{ a.nom_sous_prefet|upper }}{% else %}................................................{% endif %}</strong>,<br>
+                    Officier d’état civil de la Circonscription Administrative de {% if s.commune and s.commune|lower != 'none' %}{{ s.commune|upper }} COMMUNE{% else %}{{ s.sous_prefecture|upper }}{% endif %}.
                 </div>
             </div>
         </div>
@@ -236,7 +240,7 @@
                     <div style="font-size: 7pt; margin-top: 2px;">Validation Numérique</div>
                 </div>
                 <div class="signature-bloc">
-                    <div class="date-delivrance">Fait à {{ s.sous_prefecture|title }}, le <span id="date-jour"></span></div>
+                    <div class="date-delivrance">Fait à {% if s.commune and s.commune|lower != 'none' %}{{ s.commune|title }}{% else %}{{ s.sous_prefecture|title }}{% endif %}, le <span id="date-jour"></span></div>
                     <span class="officier-titre">L’Officier de l'état civil</span>
                     <div class="sign-mention">(Signature)</div>
                 </div>
