@@ -223,7 +223,8 @@ def exporter_donnees_completes_json(request):
 
 
 # =======================================================
-# FONCTION D'IMPORTATION INTELLIGENTE ET SÉCURISÉE (CORRIGÉE)
+# FONCTION D'IMPORTATION INTELLIGENTE ET SÉCURISÉE 
+# (AVEC STRUCTURE INCLUSE DANS LES CRITÈRES DE DOUBLON)
 # =======================================================
 @login_required
 def importer_donnees_web(request):
@@ -254,8 +255,11 @@ def importer_donnees_web(request):
                     continue
                     
                 # Gestion de la clé étrangère (Structure) pour éviter les erreurs
+                # On la met de côté pour l'utiliser dans nos filtres
+                structure_id = None
                 if 'structure' in champs:
-                    champs['structure_id'] = champs.pop('structure')
+                    structure_id = champs.pop('structure')
+                    champs['structure_id'] = structure_id
 
                 # 1. GESTION DES STRUCTURES
                 if modele == 'registre.structure':
@@ -272,13 +276,14 @@ def importer_donnees_web(request):
                         Structure.objects.create(**champs)
                         stats["crees"] += 1
 
-                # 2. GESTION DES NAISSANCES
+                # 2. GESTION DES NAISSANCES (AVEC STRUCTURE)
                 elif modele == 'registre.actenaissance':
                     acte_existant = ActeNaissance.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
                         nom_enfant=champs.get('nom_enfant'),
-                        nom_mere=champs.get('nom_mere')
+                        nom_mere=champs.get('nom_mere'),
+                        structure_id=structure_id  # <-- Critère ajouté
                     ).first()
                     
                     if acte_existant:
@@ -290,11 +295,12 @@ def importer_donnees_web(request):
                         ActeNaissance.objects.create(**champs)
                         stats["crees"] += 1
 
-                # 3. GESTION DES DÉCÈS
+                # 3. GESTION DES DÉCÈS (AVEC STRUCTURE)
                 elif modele == 'registre.actedeces':
                     acte_existant = ActeDeces.objects.filter(
                         numero_registre=champs.get('numero_registre'),
-                        nom_defunt=champs.get('nom_defunt')
+                        nom_defunt=champs.get('nom_defunt'),
+                        structure_id=structure_id  # <-- Critère ajouté
                     ).first()
                     
                     if acte_existant:
@@ -306,12 +312,13 @@ def importer_donnees_web(request):
                         ActeDeces.objects.create(**champs)
                         stats["crees"] += 1
 
-                # 4. GESTION DES MARIAGES
+                # 4. GESTION DES MARIAGES (AVEC STRUCTURE)
                 elif modele == 'registre.actemariage':
                     acte_existant = ActeMariage.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
-                        nom_prenoms_epoux=champs.get('nom_prenoms_epoux')
+                        nom_prenoms_epoux=champs.get('nom_prenoms_epoux'),
+                        structure_id=structure_id  # <-- Critère ajouté
                     ).first()
                     
                     if acte_existant:
@@ -323,21 +330,22 @@ def importer_donnees_web(request):
                         ActeMariage.objects.create(**champs)
                         stats["crees"] += 1
                         
-                # 5. GESTION DE TOUS LES CERTIFICATS (Correction dynamique)
+                # 5. GESTION DE TOUS LES CERTIFICATS (AVEC STRUCTURE)
                 elif modele in map_modeles:
                     ModelClass = map_modeles[modele]
                     
-                    # Construction intelligente du filtre de recherche
                     filtre_recherche = {}
                     
                     if 'numero_certificat' in champs:
                         filtre_recherche['numero_certificat'] = champs.get('numero_certificat')
                         
-                    # Le script s'adapte : il cherche "nom" ou "nom_prenoms" selon ce qui existe dans le json
                     if 'nom' in champs:
                         filtre_recherche['nom'] = champs.get('nom')
                     elif 'nom_prenoms' in champs:
                         filtre_recherche['nom_prenoms'] = champs.get('nom_prenoms')
+                        
+                    if structure_id:
+                        filtre_recherche['structure_id'] = structure_id # <-- Critère ajouté
                         
                     certif_existant = ModelClass.objects.filter(**filtre_recherche).first()
                     
@@ -394,7 +402,6 @@ def imprimer_certificat_residence(request, certificat_id):
     c = get_object_or_404(CertificatResidence, id=certificat_id)
     structure = c.structure if c.structure else Structure.objects.first()
 
-    # --- GÉNÉRATION DU QR CODE POUR LE CERTIFICAT DE RÉSIDENCE ---
     date_str = c.date_etablissement.strftime('%d/%m/%Y') if c.date_etablissement else ""
     sp_nom = structure.sous_prefecture if structure else ""
     qr_data = f"SP DE {sp_nom}\nCERTIFICAT RESIDENCE N: {c.numero_certificat} DU {date_str}\nNOM: {c.nom} {c.prenoms}".upper()
