@@ -54,6 +54,16 @@
     <a href="{% url 'admin:backup_db' %}" style="background: #28a745; color: white; padding: 10px 15px; border-radius: 4px; text-decoration: none; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; align-items: center;">
         💾 Sauvegarder la Base
     </a>
+
+    <!-- Bouton d'exportation intégrale (.json) -->
+    <a href="{% url 'exporter_donnees_completes' %}" style="background: #004494; color: white; padding: 10px 15px; border-radius: 4px; text-decoration: none; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; align-items: center;">
+        📦 Sauvegarde Intégrale (.json)
+    </a>
+
+    <!-- Bouton d'importation web corrigé (sans /admin/ en dur) -->
+    <a href="{% url 'importer_donnees_web' %}" style="background: #6c757d; color: white; padding: 10px 15px; border-radius: 4px; text-decoration: none; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; align-items: center;">
+        🌐 Importer Fichier (Serveur)
+    </a>
 </div>
 
 {{ block.super }}

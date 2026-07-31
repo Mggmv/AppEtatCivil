@@ -3,34 +3,42 @@ from django.urls import path, include
 from registre import views
 from registre.admin import custom_admin_site
 
-# NOUVEAU : Importations pour permettre l'affichage des logos téléchargés
 from django.conf import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
-    # Page d'accueil (sans /admin/)
+    # Page d'accueil
     path('', views.home, name='home'),
     
-    # Authentification pour les agents
+    # Authentification
     path('accounts/', include('django.contrib.auth.urls')),
     
-    # Administration (Tableau de bord centralisé)
+    # === LA CORRECTION EST ICI ===
+    # On place cette route hors de l'influence de 'admin/'
+    path('importer-donnees/', views.importer_donnees_web, name='importer_donnees_web'),
+    
+    # Administration
     path('admin/', custom_admin_site.urls),
     
-    # Vos pages de travail
+    # Pages de travail et tableaux de bord
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('ajouter-acte/', views.ajouter_acte, name='ajouter_acte'),
+    path('modifier-acte/<int:pk>/', views.modifier_acte, name='modifier_acte'),
     path('extrait/<int:pk>/', views.voir_extrait, name='voir_extrait'),
     
-    # Exportation du registre vers Excel
+    # Routes d'exportation (Clé USB / CSV)
+    path('export/integralite/', views.exporter_donnees_completes_json, name='exporter_donnees_completes'),
     path('exporter-registre/', views.exporter_actes_csv, name='exporter_actes'),
+    path('exporter-actes/', views.exporter_actes_csv, name='exporter_actes_csv'),
+    path('exporter-deces/', views.exporter_deces_csv, name='exporter_deces_csv'),
+    path('exporter-mariage/', views.exporter_mariage_csv, name='exporter_mariage_csv'),
 
-    # Le lien magique pour l'impression du certificat de résidence
+    # Impression du certificat de résidence
     path('certificat/<int:certificat_id>/imprimer/', views.imprimer_certificat_residence, name='imprimer_certificat'),
     
-    # Portail public de vérification de l'authenticité des actes
+    # Portail public de vérification
     path('verifier-acte/', views.verification_publique_acte, name='verification_publique'),
 ]
 
-# NOUVEAU : Autorise Django à lire et afficher les fichiers du dossier 'media' en mode développement
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

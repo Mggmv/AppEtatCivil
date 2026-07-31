@@ -1,17 +1,27 @@
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
+from django.contrib import messages
+from django.core import serializers
+from io import StringIO
+from django.core.management import call_command
 
-from .models import ActeNaissance, CertificatResidence, Structure
+from .models import (
+    ActeNaissance, ActeDeces, ActeMariage, 
+    CertificatResidence, CertificatCelibat, CertificatNonDeces, 
+    CertificatNonDivorce, CertificatNonRemariage, CertificatNonSeparationCorps, 
+    CertificatVie, Structure
+)
 
 # Imports pour le QR Code
 import qrcode
 import base64
 from io import BytesIO
 
-# Imports pour export EXCEL
+# Imports pour export EXCEL / CSV / JSON
 import csv
+import json
 
 
 def verification_publique_acte(request):
@@ -87,6 +97,15 @@ def dashboard(request):
     return render(request, 'registre/dashboard.html', {'actes': actes})
 
 @login_required
+def ajouter_acte(request):
+    return render(request, 'registre/dashboard.html', {})
+
+@login_required
+def modifier_acte(request, pk):
+    get_object_or_404(ActeNaissance, pk=pk)
+    return redirect('dashboard')
+
+@login_required
 def voir_extrait(request, pk):
     acte = get_object_or_404(ActeNaissance, pk=pk)
     
@@ -108,7 +127,6 @@ def voir_extrait(request, pk):
         if date_lettres.startswith("un "):
             date_lettres = date_lettres.replace("un ", "premier ", 1)
 
-    # GESTION ANNEE SEULE (En l an) OU DATE COMPLETE (Le)
     mois_list = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
     a_un_mois = any(m in date_lettres.lower() for m in mois_list) if date_lettres else False
 
@@ -184,13 +202,191 @@ def voir_extrait(request, pk):
     return render(request, 'registre/extrait_naissance.html', context)
 
 @login_required
+def exporter_donnees_completes_json(request):
+    donnees = (
+        list(Structure.objects.all()) +
+        list(CertificatResidence.objects.all()) +
+        list(CertificatCelibat.objects.all()) +
+        list(CertificatNonDeces.objects.all()) +
+        list(CertificatNonDivorce.objects.all()) +
+        list(CertificatNonRemariage.objects.all()) +
+        list(CertificatNonSeparationCorps.objects.all()) +
+        list(CertificatVie.objects.all()) +
+        list(ActeNaissance.objects.all()) +
+        list(ActeDeces.objects.all()) +
+        list(ActeMariage.objects.all())
+    )
+    data_json = serializers.serialize('json', donnees, ensure_ascii=False, indent=4)
+    response = HttpResponse(data_json, content_type='application/json; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="sauvegarde_integrale_etat_civil.json"'
+    return response
+
+
+# =======================================================
+# FONCTION D'IMPORTATION INTELLIGENTE ET SÉCURISÉE (CORRIGÉE)
+# =======================================================
+@login_required
+def importer_donnees_web(request):
+    if request.method == 'POST' and request.FILES.get('fichier_json'):
+        fichier = request.FILES['fichier_json']
+        try:
+            contenu_json = fichier.read().decode('utf-8')
+            donnees_usb = json.loads(contenu_json)
+            
+            stats = {"crees": 0, "mis_a_jour": 0}
+            
+            # Mapping pour les certificats
+            map_modeles = {
+                'registre.certificatresidence': CertificatResidence,
+                'registre.certificatcelibat': CertificatCelibat,
+                'registre.certificatnondeces': CertificatNonDeces,
+                'registre.certificatnondivorce': CertificatNonDivorce,
+                'registre.certificatnonremariage': CertificatNonRemariage,
+                'registre.certificatnonseparationcorps': CertificatNonSeparationCorps,
+                'registre.certificatvie': CertificatVie,
+            }
+
+            for element in donnees_usb:
+                modele = element.get('model')
+                champs = element.get('fields')
+                
+                if not modele or not champs:
+                    continue
+                    
+                # Gestion de la clé étrangère (Structure) pour éviter les erreurs
+                if 'structure' in champs:
+                    champs['structure_id'] = champs.pop('structure')
+
+                # 1. GESTION DES STRUCTURES
+                if modele == 'registre.structure':
+                    structure_existante = Structure.objects.filter(
+                        sous_prefecture=champs.get('sous_prefecture')
+                    ).first()
+                    
+                    if structure_existante:
+                        for cle, valeur in champs.items():
+                            setattr(structure_existante, cle, valeur)
+                        structure_existante.save()
+                        stats["mis_a_jour"] += 1
+                    else:
+                        Structure.objects.create(**champs)
+                        stats["crees"] += 1
+
+                # 2. GESTION DES NAISSANCES
+                elif modele == 'registre.actenaissance':
+                    acte_existant = ActeNaissance.objects.filter(
+                        numero_registre=champs.get('numero_registre'),
+                        annee_registre=champs.get('annee_registre'),
+                        nom_enfant=champs.get('nom_enfant'),
+                        nom_mere=champs.get('nom_mere')
+                    ).first()
+                    
+                    if acte_existant:
+                        for cle, valeur in champs.items():
+                            setattr(acte_existant, cle, valeur)
+                        acte_existant.save()
+                        stats["mis_a_jour"] += 1
+                    else:
+                        ActeNaissance.objects.create(**champs)
+                        stats["crees"] += 1
+
+                # 3. GESTION DES DÉCÈS
+                elif modele == 'registre.actedeces':
+                    acte_existant = ActeDeces.objects.filter(
+                        numero_registre=champs.get('numero_registre'),
+                        nom_defunt=champs.get('nom_defunt')
+                    ).first()
+                    
+                    if acte_existant:
+                        for cle, valeur in champs.items():
+                            setattr(acte_existant, cle, valeur)
+                        acte_existant.save()
+                        stats["mis_a_jour"] += 1
+                    else:
+                        ActeDeces.objects.create(**champs)
+                        stats["crees"] += 1
+
+                # 4. GESTION DES MARIAGES
+                elif modele == 'registre.actemariage':
+                    acte_existant = ActeMariage.objects.filter(
+                        numero_registre=champs.get('numero_registre'),
+                        annee_registre=champs.get('annee_registre'),
+                        nom_prenoms_epoux=champs.get('nom_prenoms_epoux')
+                    ).first()
+                    
+                    if acte_existant:
+                        for cle, valeur in champs.items():
+                            setattr(acte_existant, cle, valeur)
+                        acte_existant.save()
+                        stats["mis_a_jour"] += 1
+                    else:
+                        ActeMariage.objects.create(**champs)
+                        stats["crees"] += 1
+                        
+                # 5. GESTION DE TOUS LES CERTIFICATS (Correction dynamique)
+                elif modele in map_modeles:
+                    ModelClass = map_modeles[modele]
+                    
+                    # Construction intelligente du filtre de recherche
+                    filtre_recherche = {}
+                    
+                    if 'numero_certificat' in champs:
+                        filtre_recherche['numero_certificat'] = champs.get('numero_certificat')
+                        
+                    # Le script s'adapte : il cherche "nom" ou "nom_prenoms" selon ce qui existe dans le json
+                    if 'nom' in champs:
+                        filtre_recherche['nom'] = champs.get('nom')
+                    elif 'nom_prenoms' in champs:
+                        filtre_recherche['nom_prenoms'] = champs.get('nom_prenoms')
+                        
+                    certif_existant = ModelClass.objects.filter(**filtre_recherche).first()
+                    
+                    if certif_existant:
+                        for cle, valeur in champs.items():
+                            setattr(certif_existant, cle, valeur)
+                        certif_existant.save()
+                        stats["mis_a_jour"] += 1
+                    else:
+                        ModelClass.objects.create(**champs)
+                        stats["crees"] += 1
+
+            messages.success(request, f"✅ Importation intelligente réussie ! {stats['crees']} nouveaux enregistrements, {stats['mis_a_jour']} mis à jour.")
+        except Exception as e:
+            messages.error(request, f"❌ Erreur lors de l'analyse du fichier : {str(e)}")
+        
+        return HttpResponseRedirect(request.path)
+
+    return render(request, 'registre/importer_donnees.html')
+
+
+@login_required
 def exporter_actes_csv(request):
     response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-    response['Content-Disposition'] = 'attachment; filename="Registre_2026.csv"'
+    response['Content-Disposition'] = 'attachment; filename="Registre_Naissance_2026.csv"'
     writer = csv.writer(response, delimiter=';')
     writer.writerow(['Numéro', 'Date Déclaration', 'Sexe', 'Nom', 'Prénoms'])
     for acte in ActeNaissance.objects.all():
         writer.writerow([acte.numero_registre, acte.date_declaration, acte.sexe, acte.nom_enfant, acte.prenoms_enfant])
+    return response
+
+@login_required
+def exporter_deces_csv(request):
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = 'attachment; filename="Registre_Deces_2026.csv"'
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['Numéro', 'Date Déclaration', 'Sexe', 'Nom Défunt', 'Prénoms Défunt', 'Date Décès'])
+    for d in ActeDeces.objects.all():
+        writer.writerow([d.numero_registre, d.date_declaration, d.sexe, d.nom_defunt, d.prenoms_defunt, d.date_deces])
+    return response
+
+@login_required
+def exporter_mariage_csv(request):
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = 'attachment; filename="Registre_Mariage_2026.csv"'
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['Numéro', 'Année Registre', 'Date Mariage', 'Époux', 'Épouse'])
+    for m in ActeMariage.objects.all():
+        writer.writerow([m.numero_registre, m.annee_registre, m.date_mariage, m.nom_prenoms_epoux, m.nom_prenoms_epouse])
     return response
 
 
