@@ -125,6 +125,30 @@ class CertificatNonDeces(models.Model):
     def __str__(self):
         return f"N°{self.numero_certificat} - Défunt: {self.nom_defunt}"
 
+class CertificatDeclarationPerte(models.Model):
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
+    numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", unique=True, help_text="Ex: 07 / RC/ DB/ SP-TINH")
+    date_etablissement = models.DateField(verbose_name="Date d'établissement")
+    nom_officier = models.CharField(max_length=150, verbose_name="Nom de l'Officier (Sous-préfet/Maire)", help_text="Ex: Sorel M. Loukouri DIEBRE")
+
+    nom = models.CharField(max_length=100, verbose_name="Nom du déclarant")
+    prenoms = models.CharField(max_length=150, verbose_name="Prénoms du déclarant")
+    date_naissance = models.CharField(max_length=100, verbose_name="Né(e) le / vers", help_text="Ex: 02 août 1987")
+    lieu_naissance = models.CharField(max_length=100, verbose_name="Lieu de naissance", help_text="Ex: MTE koko (CIV)")
+
+    nom_pere = models.CharField(max_length=150, verbose_name="Fils/Fille de (Père)")
+    nom_mere = models.CharField(max_length=150, verbose_name="Et de (Mère)")
+
+    objet_perdu = models.CharField(max_length=200, verbose_name="Objet déclaré perdu", help_text="Ex: sa Carte d'Identité Nationale, son Passeport...")
+    date_perte = models.CharField(max_length=100, verbose_name="Perdu depuis le", help_text="Ex: 20 juillet 2026")
+
+    class Meta:
+        verbose_name = "Certificat de Déclaration de Perte"
+        verbose_name_plural = "Certificats de Déclaration de Perte"
+
+    def __str__(self):
+        return f"Perte N°{self.numero_certificat} - {self.nom} {self.prenoms}"
+
 class CertificatNonDivorce(models.Model):
     structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'état civil")
     numero_certificat = models.CharField(max_length=50, verbose_name="Numéro du Certificat", blank=True, null=True)
@@ -267,6 +291,14 @@ class ActeNaissance(models.Model):
     class Meta:
         verbose_name = "Acte de Naissance"
         verbose_name_plural = "Actes de Naissance"
+        # Le verrouillage absolu :
+        constraints = [
+            models.UniqueConstraint(
+                fields=['structure', 'numero_registre', 'annee_registre'],
+                name='unique_acte_naissance_par_centre'
+            )
+        ]
+
 
     def __str__(self):
         pr = self.prenoms_enfant if self.prenoms_enfant else ""
@@ -334,6 +366,29 @@ class ActeNaissance(models.Model):
             return f"{heure_str}{minute_str}"
         except: return str(self.heure_naissance)
 
+    def clean(self):
+        super().clean()
+        
+        # On vérifie uniquement si la structure, le numéro et l'année sont renseignés
+        if self.structure and self.numero_registre and self.annee_registre:
+            # On cherche s'il existe déjà un acte avec les mêmes critères
+            doublons = ActeNaissance.objects.filter(
+                structure=self.structure,
+                numero_registre=self.numero_registre,
+                annee_registre=self.annee_registre
+            )
+            
+            # Si on est en train de modifier un acte existant, on l'exclut de la recherche
+            if self.pk:
+                doublons = doublons.exclude(pk=self.pk)
+                
+            # Si un doublon est trouvé, on bloque la sauvegarde et on lève une erreur
+            if doublons.exists():
+                raise ValidationError({
+                    'numero_registre': f"Erreur : L'acte N° {self.numero_registre} de l'année {self.annee_registre} existe déjà dans les registres de ce centre."
+                })
+
+
 class ActeDeces(models.Model):
     structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Centre d'État Civil")
     numero_registre = models.CharField(max_length=50, verbose_name="N° Acte")
@@ -356,6 +411,13 @@ class ActeDeces(models.Model):
     
     class Meta:
         verbose_name = "Acte de décès"
+        constraints = [
+            models.UniqueConstraint(
+                fields=['structure', 'numero_registre', 'annee_registre'],
+                name='unique_acte_deces_par_centre'
+            )
+        ]
+
 
     @property
     def date_deces_lettres(self):
@@ -421,6 +483,13 @@ class ActeMariage(models.Model):
     class Meta:
         verbose_name = "Extrait de Mariage"
         verbose_name_plural = "Extraits de Mariage"
+        constraints = [
+            models.UniqueConstraint(
+                fields=['structure', 'numero_registre', 'annee_registre'],
+                name='unique_acte_mariage_par_centre'
+            )
+        ]
+
 
     def __str__(self):
         return f"Mariage N°{self.numero_registre} : {self.nom_prenoms_epoux} & {self.nom_prenoms_epouse}"

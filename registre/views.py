@@ -11,7 +11,7 @@ from .models import (
     ActeNaissance, ActeDeces, ActeMariage, 
     CertificatResidence, CertificatCelibat, CertificatNonDeces, 
     CertificatNonDivorce, CertificatNonRemariage, CertificatNonSeparationCorps, 
-    CertificatVie, Structure
+    CertificatVie, CertificatDeclarationPerte, Structure
 )
 
 # Imports pour le QR Code
@@ -109,10 +109,41 @@ def modifier_acte(request, pk):
 def voir_extrait(request, pk):
     acte = get_object_or_404(ActeNaissance, pk=pk)
     
-    # Date en lettres
-    date_lettres = acte.infos_naissance_lettres
+    # ----------------------------------------------------
+    # 1. NETTOYAGE DES NOMS ET PRÉNOMS DE L'ENFANT
+    # ----------------------------------------------------
+    prenoms_enfant_clean = acte.prenoms_enfant if acte.prenoms_enfant and str(acte.prenoms_enfant).strip().lower() != 'none' else ""
+    nom_enfant_clean = acte.nom_enfant if acte.nom_enfant and str(acte.nom_enfant).strip().lower() != 'none' else ""
+
+    # ----------------------------------------------------
+    # 2. NETTOYAGE INTELLIGENT DE LA STRUCTURE (TUTELLE)
+    # ----------------------------------------------------
+    s = acte.structure
+    est_commune = False
+    tutelle_nom = "................"
+    region_clean = "................"
+    prefecture_clean = "................"
+    centre_clean = "................"
     
-    # BOUCLIER DE TRADUCTION
+    if s:
+        if s.region and str(s.region).strip().lower() != 'none': 
+            region_clean = str(s.region).strip().upper()
+        if s.prefecture and str(s.prefecture).strip().lower() != 'none': 
+            prefecture_clean = str(s.prefecture).strip().upper()
+        if s.nom_centre and str(s.nom_centre).strip().lower() != 'none': 
+            centre_clean = str(s.nom_centre).strip().upper()
+        
+        # Logique de détermination (Mairie vs Sous-préfecture)
+        if s.commune and str(s.commune).strip().lower() != 'none':
+            est_commune = True
+            tutelle_nom = str(s.commune).strip().upper()
+        elif s.sous_prefecture and str(s.sous_prefecture).strip().lower() != 'none':
+            tutelle_nom = str(s.sous_prefecture).strip().upper()
+
+    # ----------------------------------------------------
+    # 3. GESTION DES DATES ET HEURES EN LETTRES
+    # ----------------------------------------------------
+    date_lettres = acte.infos_naissance_lettres
     traductions_mois = {
         "January": "janvier", "February": "février", "March": "mars", 
         "April": "avril", "May": "mai", "June": "juin", 
@@ -122,7 +153,6 @@ def voir_extrait(request, pk):
     if date_lettres:
         for en, fr in traductions_mois.items():
             date_lettres = date_lettres.replace(en, fr).replace(en.lower(), fr)
-        
         date_lettres = date_lettres.replace("mille", "mil")
         if date_lettres.startswith("un "):
             date_lettres = date_lettres.replace("un ", "premier ", 1)
@@ -152,20 +182,19 @@ def voir_extrait(request, pk):
     enfant_label = "Fille de " if sexe_enfant == 'F' else "Fils de "
     accord_ne = "née" if sexe_enfant == 'F' else "né"
 
-    # ==========================================
-    # --- FILIATION DÉTAILLÉE ---
-    # ==========================================
-    
+    # ----------------------------------------------------
+    # 4. FILIATION DÉTAILLÉE
+    # ----------------------------------------------------
     # PÈRE
-    if acte.nom_pere and str(acte.nom_pere).strip() != 'None' and str(acte.nom_pere).strip() != '':
+    if acte.nom_pere and str(acte.nom_pere).strip().lower() != 'none' and str(acte.nom_pere).strip() != '':
         pere_info = f"{acte.nom_pere}"
-        if acte.date_naissance_pere and str(acte.date_naissance_pere).strip() != 'None' and str(acte.date_naissance_pere).strip() != '':
+        if acte.date_naissance_pere and str(acte.date_naissance_pere).strip().lower() != 'none':
             pere_info += f", né le {acte.date_naissance_pere}"
-        if acte.profession_pere and str(acte.profession_pere).strip() != 'None' and str(acte.profession_pere).strip() != '':
+        if acte.profession_pere and str(acte.profession_pere).strip().lower() != 'none':
             pere_info += f", {acte.profession_pere}"
-        if acte.nationalite_pere and str(acte.nationalite_pere).strip() != 'None' and str(acte.nationalite_pere).strip() != '':
+        if acte.nationalite_pere and str(acte.nationalite_pere).strip().lower() != 'none':
             pere_info += f" de nationalité {str(acte.nationalite_pere).strip()}"
-        if acte.domicile_pere and str(acte.domicile_pere).strip() != 'None' and str(acte.domicile_pere).strip() != '':
+        if acte.domicile_pere and str(acte.domicile_pere).strip().lower() != 'none':
             pere_info += f" et domicilié à {acte.domicile_pere}"
         pere_label = enfant_label 
     else:
@@ -173,33 +202,56 @@ def voir_extrait(request, pk):
         pere_label = ""
 
     # MÈRE
-    if acte.nom_mere and str(acte.nom_mere).strip() != 'None' and str(acte.nom_mere).strip() != '':
+    if acte.nom_mere and str(acte.nom_mere).strip().lower() != 'none' and str(acte.nom_mere).strip() != '':
         mere_info = f"{acte.nom_mere}"
-        if acte.date_naissance_mere and str(acte.date_naissance_mere).strip() != 'None' and str(acte.date_naissance_mere).strip() != '':
+        if acte.date_naissance_mere and str(acte.date_naissance_mere).strip().lower() != 'none':
             mere_info += f", née le {acte.date_naissance_mere}"
-        if acte.profession_mere and str(acte.profession_mere).strip() != 'None' and str(acte.profession_mere).strip() != '':
+        if acte.profession_mere and str(acte.profession_mere).strip().lower() != 'none':
             mere_info += f", {acte.profession_mere}"
-        if acte.nationalite_mere and str(acte.nationalite_mere).strip() != 'None' and str(acte.nationalite_mere).strip() != '':
+        if acte.nationalite_mere and str(acte.nationalite_mere).strip().lower() != 'none':
             mere_info += f" de nationalité {str(acte.nationalite_mere).strip()}"
-        if acte.domicile_mere and str(acte.domicile_mere).strip() != 'None' and str(acte.domicile_mere).strip() != '':
+        if acte.domicile_mere and str(acte.domicile_mere).strip().lower() != 'none':
             mere_info += f" et domiciliée à {acte.domicile_mere}"
         mere_label = "et de " 
     else:
         mere_info = "de mère inconnue"
         mere_label = "et "
 
-    # QR CODE
+    # ----------------------------------------------------
+    # 5. GÉNÉRATION DU QR CODE
+    # ----------------------------------------------------
     date_str = acte.date_declaration.strftime('%d/%m/%Y') if acte.date_declaration else ""
-    sp_nom = acte.structure.sous_prefecture if hasattr(acte, 'structure') and acte.structure else ""
-    qr_data = f"SP DE {sp_nom}\nACTE N: {acte.numero_registre} DU {date_str}\nNOM: {acte.nom_enfant}\nSEXE: {sexe_enfant}".upper()
+    prefixe_tutelle = f"MAIRIE DE {tutelle_nom}" if est_commune else f"SP DE {tutelle_nom}"
+    qr_data = f"{prefixe_tutelle}\nACTE N: {acte.numero_registre} DU {date_str}\nNOM: {nom_enfant_clean}\nPRENONS: {prenoms_enfant_clean}\nSEXE: {sexe_enfant}".upper()
+    
     qr = qrcode.QRCode(version=1, box_size=4, border=0)
-    qr.add_data(qr_data); qr.make(fit=True)
+    qr.add_data(qr_data)
+    qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
-    buffer = BytesIO(); img.save(buffer, format="PNG")
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
     qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
 
-    context = {'acte': acte, 'phrase_date': phrase_date, 'phrase_heure': phrase_heure, 'pere_info': pere_info, 'pere_label': pere_label, 'mere_info': mere_info, 'mere_label': mere_label, 'qr_base64': qr_base64, 'accord_ne': accord_ne}
+    context = {
+        'acte': acte,
+        'prenoms_enfant_clean': prenoms_enfant_clean,
+        'nom_enfant_clean': nom_enfant_clean,
+        'est_commune': est_commune,
+        'tutelle_nom': tutelle_nom,
+        'region_clean': region_clean,
+        'prefecture_clean': prefecture_clean,
+        'centre_clean': centre_clean,
+        'phrase_date': phrase_date,
+        'phrase_heure': phrase_heure,
+        'pere_info': pere_info,
+        'pere_label': pere_label,
+        'mere_info': mere_info,
+        'mere_label': mere_label,
+        'qr_base64': qr_base64,
+        'accord_ne': accord_ne
+    }
     return render(request, 'registre/extrait_naissance.html', context)
+
 
 @login_required
 def exporter_donnees_completes_json(request):
@@ -212,6 +264,7 @@ def exporter_donnees_completes_json(request):
         list(CertificatNonRemariage.objects.all()) +
         list(CertificatNonSeparationCorps.objects.all()) +
         list(CertificatVie.objects.all()) +
+        list(CertificatDeclarationPerte.objects.all()) +
         list(ActeNaissance.objects.all()) +
         list(ActeDeces.objects.all()) +
         list(ActeMariage.objects.all())
@@ -221,11 +274,6 @@ def exporter_donnees_completes_json(request):
     response['Content-Disposition'] = 'attachment; filename="sauvegarde_integrale_etat_civil.json"'
     return response
 
-
-# =======================================================
-# FONCTION D'IMPORTATION INTELLIGENTE ET SÉCURISÉE 
-# (AVEC STRUCTURE INCLUSE DANS LES CRITÈRES DE DOUBLON)
-# =======================================================
 @login_required
 def importer_donnees_web(request):
     if request.method == 'POST' and request.FILES.get('fichier_json'):
@@ -236,7 +284,6 @@ def importer_donnees_web(request):
             
             stats = {"crees": 0, "mis_a_jour": 0}
             
-            # Mapping pour les certificats
             map_modeles = {
                 'registre.certificatresidence': CertificatResidence,
                 'registre.certificatcelibat': CertificatCelibat,
@@ -245,6 +292,7 @@ def importer_donnees_web(request):
                 'registre.certificatnonremariage': CertificatNonRemariage,
                 'registre.certificatnonseparationcorps': CertificatNonSeparationCorps,
                 'registre.certificatvie': CertificatVie,
+                'registre.certificatdeclarationperte': CertificatDeclarationPerte,
             }
 
             for element in donnees_usb:
@@ -254,14 +302,11 @@ def importer_donnees_web(request):
                 if not modele or not champs:
                     continue
                     
-                # Gestion de la clé étrangère (Structure) pour éviter les erreurs
-                # On la met de côté pour l'utiliser dans nos filtres
                 structure_id = None
                 if 'structure' in champs:
                     structure_id = champs.pop('structure')
                     champs['structure_id'] = structure_id
 
-                # 1. GESTION DES STRUCTURES
                 if modele == 'registre.structure':
                     structure_existante = Structure.objects.filter(
                         sous_prefecture=champs.get('sous_prefecture')
@@ -276,14 +321,12 @@ def importer_donnees_web(request):
                         Structure.objects.create(**champs)
                         stats["crees"] += 1
 
-                # 2. GESTION DES NAISSANCES (AVEC STRUCTURE)
                 elif modele == 'registre.actenaissance':
+                    # Contrôle strict : Seuls le numéro, l'année et le centre définissent un doublon
                     acte_existant = ActeNaissance.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
-                        nom_enfant=champs.get('nom_enfant'),
-                        nom_mere=champs.get('nom_mere'),
-                        structure_id=structure_id  # <-- Critère ajouté
+                        structure_id=structure_id  
                     ).first()
                     
                     if acte_existant:
@@ -295,12 +338,12 @@ def importer_donnees_web(request):
                         ActeNaissance.objects.create(**champs)
                         stats["crees"] += 1
 
-                # 3. GESTION DES DÉCÈS (AVEC STRUCTURE)
                 elif modele == 'registre.actedeces':
+                    # Contrôle strict
                     acte_existant = ActeDeces.objects.filter(
                         numero_registre=champs.get('numero_registre'),
-                        nom_defunt=champs.get('nom_defunt'),
-                        structure_id=structure_id  # <-- Critère ajouté
+                        annee_registre=champs.get('annee_registre'),
+                        structure_id=structure_id  
                     ).first()
                     
                     if acte_existant:
@@ -312,13 +355,12 @@ def importer_donnees_web(request):
                         ActeDeces.objects.create(**champs)
                         stats["crees"] += 1
 
-                # 4. GESTION DES MARIAGES (AVEC STRUCTURE)
                 elif modele == 'registre.actemariage':
+                    # Contrôle strict
                     acte_existant = ActeMariage.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
-                        nom_prenoms_epoux=champs.get('nom_prenoms_epoux'),
-                        structure_id=structure_id  # <-- Critère ajouté
+                        structure_id=structure_id  
                     ).first()
                     
                     if acte_existant:
@@ -330,7 +372,6 @@ def importer_donnees_web(request):
                         ActeMariage.objects.create(**champs)
                         stats["crees"] += 1
                         
-                # 5. GESTION DE TOUS LES CERTIFICATS (AVEC STRUCTURE)
                 elif modele in map_modeles:
                     ModelClass = map_modeles[modele]
                     
@@ -345,7 +386,7 @@ def importer_donnees_web(request):
                         filtre_recherche['nom_prenoms'] = champs.get('nom_prenoms')
                         
                     if structure_id:
-                        filtre_recherche['structure_id'] = structure_id # <-- Critère ajouté
+                        filtre_recherche['structure_id'] = structure_id 
                         
                     certif_existant = ModelClass.objects.filter(**filtre_recherche).first()
                     
@@ -397,14 +438,25 @@ def exporter_mariage_csv(request):
         writer.writerow([m.numero_registre, m.annee_registre, m.date_mariage, m.nom_prenoms_epoux, m.nom_prenoms_epouse])
     return response
 
-
 def imprimer_certificat_residence(request, certificat_id):
     c = get_object_or_404(CertificatResidence, id=certificat_id)
     structure = c.structure if c.structure else Structure.objects.first()
 
     date_str = c.date_etablissement.strftime('%d/%m/%Y') if c.date_etablissement else ""
-    sp_nom = structure.sous_prefecture if structure else ""
-    qr_data = f"SP DE {sp_nom}\nCERTIFICAT RESIDENCE N: {c.numero_certificat} DU {date_str}\nNOM: {c.nom} {c.prenoms}".upper()
+    
+    # Nettoyage Structure pour le QR Code
+    est_commune = False
+    tutelle_nom = ""
+    if structure:
+        if structure.commune and str(structure.commune).strip().lower() != 'none':
+            est_commune = True
+            tutelle_nom = str(structure.commune).strip().upper()
+        elif structure.sous_prefecture and str(structure.sous_prefecture).strip().lower() != 'none':
+            tutelle_nom = str(structure.sous_prefecture).strip().upper()
+            
+    prefixe_tutelle = f"COMMUNE DE {tutelle_nom}" if est_commune else f"SP DE {tutelle_nom}"
+    
+    qr_data = f"{prefixe_tutelle}\nCERTIFICAT RESIDENCE N: {c.numero_certificat} DU {date_str}\nNOM: {c.nom} {c.prenoms}".upper()
     
     qr = qrcode.QRCode(version=1, box_size=4, border=0)
     qr.add_data(qr_data)
@@ -421,3 +473,39 @@ def imprimer_certificat_residence(request, certificat_id):
         'qr_base64': qr_base64
     }
     return render(request, 'registre/certificat_residence_print.html', context)
+
+def imprimer_certificat_perte(request, certificat_id):
+    c = get_object_or_404(CertificatDeclarationPerte, id=certificat_id)
+    structure = c.structure if c.structure else Structure.objects.first()
+
+    date_str = c.date_etablissement.strftime('%d/%m/%Y') if c.date_etablissement else ""
+    
+    # Nettoyage Structure pour le QR Code
+    est_commune = False
+    tutelle_nom = ""
+    if structure:
+        if structure.commune and str(structure.commune).strip().lower() != 'none':
+            est_commune = True
+            tutelle_nom = str(structure.commune).strip().upper()
+        elif structure.sous_prefecture and str(structure.sous_prefecture).strip().lower() != 'none':
+            tutelle_nom = str(structure.sous_prefecture).strip().upper()
+            
+    prefixe_tutelle = f"COMMUNE DE {tutelle_nom}" if est_commune else f"SP DE {tutelle_nom}"
+    
+    qr_data = f"{prefixe_tutelle}\nPERTE N: {c.numero_certificat} DU {date_str}\nNOM: {c.nom} {c.prenoms}\nOBJET: {c.objet_perdu}".upper()
+    
+    qr = qrcode.QRCode(version=1, box_size=4, border=0)
+    qr.add_data(qr_data)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
+    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+    context = {
+        'certificat': c,
+        'structure': structure,
+        'qr_base64': qr_base64
+    }
+    return render(request, 'registre/certificat_perte_print.html', context)

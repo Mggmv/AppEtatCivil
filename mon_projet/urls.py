@@ -33,8 +33,9 @@ urlpatterns = [
     path('exporter-deces/', views.exporter_deces_csv, name='exporter_deces_csv'),
     path('exporter-mariage/', views.exporter_mariage_csv, name='exporter_mariage_csv'),
 
-    # Impression du certificat de résidence
+    # Impression des certificats
     path('certificat/<int:certificat_id>/imprimer/', views.imprimer_certificat_residence, name='imprimer_certificat'),
+    path('certificat-perte/<int:certificat_id>/imprimer/', views.imprimer_certificat_perte, name='imprimer_certificat_perte'),
     
     # Portail public de vérification
     path('verifier-acte/', views.verification_publique_acte, name='verification_publique'),

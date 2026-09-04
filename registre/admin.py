@@ -19,7 +19,7 @@ from .models import (
     Structure, AgentProfil, ActeNaissance, CertificatResidence, 
     CertificatCelibat, CertificatNonDeces, CertificatNonDivorce, 
     CertificatNonRemariage, CertificatNonSeparationCorps, 
-    CertificatVie, ActeMariage, ActeDeces
+    CertificatVie, ActeMariage, ActeDeces, CertificatDeclarationPerte
 )
 
 # ==========================================
@@ -150,7 +150,7 @@ class ActeNaissanceAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
         'numero_complet_display', 
         'nom_enfant', 
         'prenoms_enfant', 
-        'boutons_impression',  # <-- Les boutons sont insérés ici
+        'boutons_impression',
         'date_naissance', 
         'sexe', 
         'date_declaration'
@@ -310,7 +310,6 @@ class ActeMariageAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     def bouton_imprimer(self, obj): return format_html('<a href="{}" target="_blank" style="background: #17a2b8; color: white; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-size: 11px; font-weight: bold;">🖨️ Imprimer</a>', f"/admin/acte_mariage/{obj.id}/imprimer/")
 
 
-@admin.register(ActeDeces)
 class ActeDecesAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_registre', 'nom_defunt', 'prenoms_defunt', 'date_deces', 'boutons_impression_deces')
     list_filter = ('structure__commune', 'structure__sous_prefecture', 'annee_registre')
@@ -384,6 +383,18 @@ class CertificatNonDecesAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     list_display = ('numero_certificat', 'nom_defunt', 'date_etablissement', 'bouton_imprimer'); search_fields = ('numero_certificat', 'nom_defunt')
     def bouton_imprimer(self, obj): return format_html('<a href="{}" target="_blank" style="background: #17a2b8; color: white; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-size: 11px; font-weight: bold;">🖨️ Imprimer</a>', f"/admin/certificat_non_deces/{obj.id}/imprimer/")
 
+class CertificatDeclarationPerteAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
+    list_display = ('numero_certificat', 'nom', 'prenoms', 'objet_perdu', 'date_etablissement', 'bouton_imprimer')
+    search_fields = ('numero_certificat', 'nom', 'prenoms', 'objet_perdu')
+    list_filter = ('date_etablissement', 'structure')
+
+    def bouton_imprimer(self, obj):
+        return format_html(
+            '<a class="button" href="{}" target="_blank" style="background-color: #17a2b8; color: white; padding: 5px 10px; border-radius: 3px; text-decoration: none; font-weight: bold;">🖨️ Imprimer</a>', 
+            f"/certificat-perte/{obj.id}/imprimer/"
+        )
+    bouton_imprimer.short_description = 'Action'
+
 
 # ==========================================
 # 3. CUSTOM ADMIN SITE (TABLEAU DE BORD)
@@ -418,9 +429,6 @@ class CustomAdminSite(admin.AdminSite):
         context['dynamic_header_logo'] = logo_url
         
         return context
-
-   
-
 
     def index(self, request, extra_context=None):
         if request.user.is_superuser:
@@ -616,3 +624,4 @@ custom_admin_site.register(CertificatNonSeparationCorps, CertificatNonSeparation
 custom_admin_site.register(CertificatVie, CertificatVieAdmin)
 custom_admin_site.register(CertificatNonDeces, CertificatNonDecesAdmin)
 custom_admin_site.register(ActeDeces, ActeDecesAdmin)
+custom_admin_site.register(CertificatDeclarationPerte, CertificatDeclarationPerteAdmin)

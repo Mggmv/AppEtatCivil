@@ -3,7 +3,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Extrait d'Acte de Naissance - {{ acte.nom_enfant }}</title>
+    <title>Extrait d'Acte de Naissance - {{ nom_enfant_clean }}</title>
     <style>
         @page { size: A4; margin: 0; }
         body { 
@@ -85,29 +85,28 @@
     <div class="contenu-officiel">
         
         <div class="section-superieure">
-            <!-- LOGIQUE ANTI-NONE POUR LA STRUCTURE -->
+            <!-- STRUCTURE DYNAMIQUE GÉNÉRÉE PAR LA VIEW -->
             <div class="bloc-gauche">
-                <p class="txt-admin">RÉGION DU {% if acte.structure.region and acte.structure.region|lower != 'none' %}{{ acte.structure.region|upper }}{% endif %}</p>
-                <p class="txt-admin">DÉPARTEMENT DE {% if acte.structure.prefecture and acte.structure.prefecture|lower != 'none' %}{{ acte.structure.prefecture|upper }}{% endif %}</p>
+                <p class="txt-admin">RÉGION DU {{ region_clean }}</p>
+                <p class="txt-admin">DÉPARTEMENT DE {{ prefecture_clean }}</p>
                 
-                {% if acte.structure.commune and acte.structure.commune|lower != 'none' %}
-                    <p class="txt-admin">COMMUNE DE {{ acte.structure.commune|upper }}</p>
+                {% if est_commune %}
+                    <p class="txt-admin">COMMUNE DE {{ tutelle_nom }}</p>
                     {% if acte.structure.logo %}
                         <img src="{{ acte.structure.logo.url }}" class="logo-embleme" alt="Logo Mairie">
                     {% else %}
                         <img src="{% static 'registre/logo.png' %}" class="logo-embleme" alt="Armoiries CI">
                     {% endif %}
                     <p style="margin: 0; font-weight: bold; font-size: 14px;">ETAT CIVIL</p>
-                    <!-- AJOUT DU MOT "COMMUNE" À LA FIN POUR DISTINGUER DE LA SOUS-PRÉFECTURE -->
-                    <p class="txt-admin">CIRCONSCRIPTION D'ETAT CIVIL<br> DE {{ acte.structure.commune|upper }} COMMUNE</p>
+                    <p class="txt-admin">CIRCONSCRIPTION D'ETAT CIVIL<br> DE {{ tutelle_nom }} COMMUNE</p>
                 {% else %}
-                    <p class="txt-admin">SOUS-PRÉFECTURE DE {% if acte.structure.sous_prefecture and acte.structure.sous_prefecture|lower != 'none' %}{{ acte.structure.sous_prefecture|upper }}{% endif %}</p>
+                    <p class="txt-admin">SOUS-PRÉFECTURE DE {{ tutelle_nom }}</p>
                     <img src="{% static 'registre/logo.png' %}" class="logo-embleme" alt="Armoiries CI">
                     <p style="margin: 0; font-weight: bold; font-size: 14px;">ETAT CIVIL</p>
-                    <p class="txt-admin">CIRCONSCRIPTION D'ETAT CIVIL<br> DE {% if acte.structure.sous_prefecture and acte.structure.sous_prefecture|lower != 'none' %}{{ acte.structure.sous_prefecture|upper }}{% endif %}</p>
+                    <p class="txt-admin">CIRCONSCRIPTION D'ETAT CIVIL<br> DE {{ tutelle_nom }}</p>
                 {% endif %}
                 
-                <p>CENTRE DE <strong>{% if acte.structure.nom_centre and acte.structure.nom_centre|lower != 'none' %}{{ acte.structure.nom_centre|upper }}{% endif %}</strong></p>
+                <p>CENTRE DE <strong>{{ centre_clean }}</strong></p>
                 
                 <div class="info-acte-gauche">
                     <strong>N°: {{ acte.numero_registre }} DU {{ acte.date_declaration|date:'d/m/Y' }}</strong><br>
@@ -117,16 +116,14 @@
                 <div class="nom-enfant-gauche">
                     <span style="font-size: 12px;">NAISSANCE DE :</span><br>
                     <span style="font-size: 16px; font-weight: bold;">
-                        {% if acte.prenoms_enfant and acte.prenoms_enfant|lower != 'none' %}
-                            {{ acte.prenoms_enfant|title }}<br>
-                            <span style="font-size: 19px; text-transform: uppercase;">{{ acte.nom_enfant|upper }}</span>
-                        {% else %}
-                            <span style="font-size: 19px; text-transform: uppercase;">{{ acte.nom_enfant|upper }}</span>
+                        {% if prenoms_enfant_clean %}
+                            {{ prenoms_enfant_clean|title }}<br>
                         {% endif %}
+                        <span style="font-size: 19px; text-transform: uppercase;">{{ nom_enfant_clean|upper }}</span>
                     </span>
                 </div>
 
-                {% if acte.transcription_justice and acte.transcription_justice|lower != 'none' %}
+                {% if acte.transcription_justice and acte.transcription_justice != 'None' and acte.transcription_justice != 'none' %}
                 <div class="transcription-gauche">
                     {{ acte.transcription_justice }}
                 </div>
@@ -155,12 +152,12 @@
                     {% endif %}
                     
                     <p>à <strong>{{ acte.lieu_naissance|title }}</strong></p>
+                    
                     <p style="margin: 10px 0;">est {{ accord_ne }} <strong>
-                        {% if acte.prenoms_enfant and acte.prenoms_enfant|lower != 'none' %}
-                            <span style="text-transform: none;">{{ acte.prenoms_enfant|title }}</span>
-                        {% else %}
-                            <span style="text-transform: uppercase;">{{ acte.nom_enfant|upper }}</span>
+                        {% if prenoms_enfant_clean %}
+                            <span style="text-transform: none;">{{ prenoms_enfant_clean|title }}</span>
                         {% endif %}
+                        <span style="text-transform: uppercase;">{{ nom_enfant_clean|upper }}</span>
                     </strong></p>
                     
                     <p>{{ pere_label }}<strong>{{ pere_info }}</strong></p>
@@ -182,7 +179,7 @@
             
             <div class="ligne-mention">
                 <span class="legende">Marié(e) le</span>
-                {% if acte.date_mariage and acte.date_mariage|lower != 'none' %}
+                {% if acte.date_mariage and acte.date_mariage != 'None' and acte.date_mariage != 'none' %}
                     <span class="valeur-officielle">{{ acte.date_mariage }}</span><div class="pointilles"></div>
                 {% else %}
                     <div class="pointilles"></div><span class="valeur-officielle">Néant</span>
@@ -191,7 +188,7 @@
 
             <div class="ligne-mention">
                 <span class="legende">Avec</span>
-                {% if acte.conjoint_mariage and acte.conjoint_mariage|lower != 'none' %}
+                {% if acte.conjoint_mariage and acte.conjoint_mariage != 'None' and acte.conjoint_mariage != 'none' %}
                     <span class="valeur-officielle">{{ acte.conjoint_mariage }}</span><div class="pointilles"></div>
                 {% else %}
                     <div class="pointilles"></div><span class="valeur-officielle">Néant</span>
@@ -200,7 +197,7 @@
 
             <div class="ligne-mention">
                 <span class="legende">Mariage dissous le</span>
-                {% if acte.dissolution_mariage and acte.dissolution_mariage|lower != 'none' %}
+                {% if acte.dissolution_mariage and acte.dissolution_mariage != 'None' and acte.dissolution_mariage != 'none' %}
                     <span class="valeur-officielle">{{ acte.dissolution_mariage }}</span><div class="pointilles"></div>
                 {% else %}
                     <div class="pointilles"></div><span class="valeur-officielle">Néant</span>
@@ -209,7 +206,7 @@
 
             <div class="ligne-mention">
                 <span class="legende">Décédé(e) le</span>
-                {% if acte.date_deces and acte.date_deces|lower != 'none' %}
+                {% if acte.date_deces and acte.date_deces != 'None' and acte.date_deces != 'none' %}
                     <span class="valeur-officielle">{{ acte.date_deces }}</span><div class="pointilles"></div>
                 {% else %}
                     <div class="pointilles"></div><span class="valeur-officielle">Néant</span>
@@ -218,7 +215,7 @@
 
             <div class="ligne-mention">
                 <span class="legende">Lieu de décès</span>
-                {% if acte.lieu_deces and acte.lieu_deces|lower != 'none' %}
+                {% if acte.lieu_deces and acte.lieu_deces != 'None' and acte.lieu_deces != 'none' %}
                     <span class="valeur-officielle">{{ acte.lieu_deces }}</span><div class="pointilles"></div>
                 {% else %}
                     <div class="pointilles"></div><span class="valeur-officielle">Néant</span>
@@ -228,7 +225,7 @@
             <p style="font-style: italic; margin-top: 15px; font-size: 14px;">Certifié le présent extrait conforme aux indications portées au registre.</p>
             
             <div class="signature-zone">
-                <p>Délivré à <strong>{% if acte.structure.commune and acte.structure.commune|lower != 'none' %}{{ acte.structure.commune|title }}{% else %}{{ acte.structure.sous_prefecture|title }}{% endif %}</strong>, le {% now "d F Y" %}</p>
+                <p>Délivré à <strong>{{ tutelle_nom|title }}</strong>, le {% now "d F Y" %}</p>
                 <p class="officier-titre">L'Officier de l'État Civil</p>
                 <p style="font-style: italic; font-size: 11px;">(Signature)</p>
             </div>

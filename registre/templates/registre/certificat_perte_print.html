@@ -1,0 +1,239 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Certificat de Déclaration de Perte - {{ certificat.nom }}</title>
+    <style>
+        body { background: #e9ecef; font-family: "Arial", sans-serif; color: #000; margin: 0; padding: 10px; font-size: 11px; line-height: 1.5; }
+        
+        .page-a4 { 
+            background: #fff; 
+            width: 210mm; 
+            height: 297mm; 
+            margin: 0 auto; 
+            padding: 6mm 10mm; 
+            box-sizing: border-box; 
+            position: relative; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2); 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: space-between; 
+        }
+        
+        .exemplaire-a5 {
+            width: 100%;
+            height: 141mm; 
+            box-sizing: border-box;
+            position: relative;
+            overflow: hidden;
+            border-bottom: 1.5px dashed #777;
+            padding: 4mm 6mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        
+        .exemplaire-a5:last-child {
+            border-bottom: none; 
+        }
+
+        .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 35%; opacity: 0.1; pointer-events: none; z-index: 0; }
+        
+        .content-wrapper { 
+            position: relative; 
+            z-index: 1; 
+            height: 100%; 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: space-between; 
+        }
+        
+        .header { display: flex; justify-content: space-between; align-items: flex-start; font-size: 10px; }
+        .header-gauche, .header-droite { width: 35%; text-align: center; }
+        .header-centre { width: 20%; text-align: center; }
+        .logo-ci-header { max-width: 70px; max-height: 70px; height: auto; }
+        
+        .num-doc { font-weight: bold; font-size: 11px; margin-top: 5px; text-align: left; margin-left: 5px; }
+        
+        .titre-doc { text-align: center; font-weight: bold; font-size: 14px; margin: 8px 20px; padding: 5px; border: 1px solid #000; border-radius: 4px; }
+        
+        .corps-texte { text-align: justify; font-size: 14px; line-height: 1.6; padding: 0 10px; }
+        
+        .zone-basse { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: flex-end; 
+            margin-top: 2px; 
+            margin-bottom: 6px; 
+        }
+        .qr-code-wrap { text-align: center; }
+        .qr-code-wrap img { width: 60px; height: 60px; }
+        
+        .signature { text-align: center; font-size: 12px; line-height: 1.4; width: 45%; }
+        
+        @page { size: A4 portrait; margin: 0; }
+        @media print { 
+            body { background: #fff; padding: 0; }
+            .page-a4 { box-shadow: none; width: 210mm; height: 297mm; padding: 6mm 10mm; margin: 0; }
+            .btn-print { display: none !important; } 
+        }
+    </style>
+</head>
+<body>
+    
+    <div style="text-align: center; margin-bottom: 15px;" class="btn-print">
+        <button onclick="window.print()" style="background: #28a745; color: white; padding: 10px 20px; font-size: 16px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;">
+            🖨️ Lancer l'impression (Double A5 sur A4)
+        </button>
+    </div>
+
+    <div class="page-a4">
+
+        <!-- PREMIER EXEMPLAIRE A5 -->
+        <div class="exemplaire-a5">
+            {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                <img src="{{ structure.logo.url }}" class="watermark" alt="Logo Mairie Filigrane">
+            {% else %}
+                <img src="{% static 'registre/logo.png' %}" class="watermark" alt="Emblème CI Filigrane">
+            {% endif %}
+
+            <div class="content-wrapper">
+                <div class="header">
+                    <div class="header-gauche">
+                        <div>REGION {% if structure.region and structure.region|lower != 'none' %}{{ structure.region|upper }}{% else %}................{% endif %}</div>
+                        <div>DEPARTEMENT DE {% if structure.prefecture and structure.prefecture|lower != 'none' %}{{ structure.prefecture|upper }}{% else %}................{% endif %}</div>
+                        <div>
+                            {% if structure.commune and structure.commune|lower != 'none' %}
+                                COMMUNE DE {{ structure.commune|upper }}
+                            {% else %}
+                                SOUS-PREFECTURE DE {% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="header-centre">
+                        {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                            <img src="{{ structure.logo.url }}" class="logo-ci-header" alt="Logo Mairie">
+                        {% else %}
+                            <img src="{% static 'registre/logo.png' %}" class="logo-ci-header" alt="Armoiries CI Header">
+                        {% endif %}
+                    </div>
+                    <div class="header-droite">
+                        <div>REPUBLIQUE DE COTE D'IVOIRE</div>
+                        <div style="font-style: italic;">Union-Discipline-Travail</div>
+                    </div>
+                </div>
+
+                <div class="num-doc">N° {{ certificat.numero_certificat }}</div>
+                
+                <div class="titre-doc">CERTIFICAT DE DECLARATION DE PERTE</div>
+
+                <div class="corps-texte">
+                    <p style="text-indent: 40px; margin-bottom: 8px;">
+                        {% if structure.commune and structure.commune|lower != 'none' %}
+                            Le Maire de la Commune de {{ structure.commune }}
+                        {% else %}
+                            Le Sous-Préfet de {% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture }}{% else %}................{% endif %}
+                        {% endif %}, soussigné, certifie que <strong>{{ certificat.nom|upper }} {{ certificat.prenoms }}</strong>, né(e) le <strong>{{ certificat.date_naissance }}</strong> à <strong>{{ certificat.lieu_naissance }}</strong>, fils (fille) de <strong>{{ certificat.nom_pere }}</strong> et de <strong>{{ certificat.nom_mere }}</strong>, s'est présenté(e) devant lui ce jour et a déclaré avoir perdu <strong>{{ certificat.objet_perdu }}</strong>, depuis le <strong>{{ certificat.date_perte }}</strong>.
+                    </p>
+                    <p style="text-indent: 40px; margin-top: 8px;">
+                        En foi de quoi, le présent certificat est établi pour servir et valoir ce que de droit.
+                    </p>
+                </div>
+
+                <div class="zone-basse">
+                    <div class="qr-code-wrap">
+                        {% if qr_base64 %}
+                            <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR Code">
+                        {% endif %}
+                        <div style="font-size: 6pt; margin-top: 1px;">Validation Numérique</div>
+                    </div>
+                    <div class="signature">
+                        Fait à <strong>{% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune }}{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture }}{% else %}................{% endif %}{% endif %}</strong>, le <strong>
+                        {% if certificat.date_etablissement.day == 1 %}premier{% else %}{{ certificat.date_etablissement|date:"d" }}{% endif %} {{ certificat.date_etablissement|date:"F Y" }}
+                        </strong><br>
+                        <strong style="display: block; margin-top: 10px;">
+                            {% if structure.commune and structure.commune|lower != 'none' %}Le Maire{% else %}Le Sous-Préfet{% endif %}
+                        </strong>
+                        <div style="height: 65px;"></div>
+                        <strong style="display: block; text-decoration: underline;">{{ certificat.nom_officier }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DEUXIÈME EXEMPLAIRE A5 (IDENTIQUE) -->
+        <div class="exemplaire-a5">
+            {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                <img src="{{ structure.logo.url }}" class="watermark" alt="Logo Mairie Filigrane">
+            {% else %}
+                <img src="{% static 'registre/logo.png' %}" class="watermark" alt="Emblème CI Filigrane">
+            {% endif %}
+
+            <div class="content-wrapper">
+                <div class="header">
+                    <div class="header-gauche">
+                        <div>REGION {% if structure.region and structure.region|lower != 'none' %}{{ structure.region|upper }}{% else %}................{% endif %}</div>
+                        <div>DEPARTEMENT DE {% if structure.prefecture and structure.prefecture|lower != 'none' %}{{ structure.prefecture|upper }}{% else %}................{% endif %}</div>
+                        <div>
+                            {% if structure.commune and structure.commune|lower != 'none' %}
+                                COMMUNE DE {{ structure.commune|upper }}
+                            {% else %}
+                                SOUS-PREFECTURE DE {% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture|upper }}{% else %}................{% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="header-centre">
+                        {% if structure.commune and structure.commune|lower != 'none' and structure.logo %}
+                            <img src="{{ structure.logo.url }}" class="logo-ci-header" alt="Logo Mairie">
+                        {% else %}
+                            <img src="{% static 'registre/logo.png' %}" class="logo-ci-header" alt="Armoiries CI Header">
+                        {% endif %}
+                    </div>
+                    <div class="header-droite">
+                        <div>REPUBLIQUE DE COTE D'IVOIRE</div>
+                        <div style="font-style: italic;">Union-Discipline-Travail</div>
+                    </div>
+                </div>
+
+                <div class="num-doc">N° {{ certificat.numero_certificat }}</div>
+                
+                <div class="titre-doc">CERTIFICAT DE DECLARATION DE PERTE</div>
+
+                <div class="corps-texte">
+                    <p style="text-indent: 40px; margin-bottom: 8px;">
+                        {% if structure.commune and structure.commune|lower != 'none' %}
+                            Le Maire de la Commune de {{ structure.commune }}
+                        {% else %}
+                            Le Sous-Préfet de {% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture }}{% else %}................{% endif %}
+                        {% endif %}, soussigné, certifie que <strong>{{ certificat.nom|upper }} {{ certificat.prenoms }}</strong>, né(e) le <strong>{{ certificat.date_naissance }}</strong> à <strong>{{ certificat.lieu_naissance }}</strong>, fils (fille) de <strong>{{ certificat.nom_pere }}</strong> et de <strong>{{ certificat.nom_mere }}</strong>, s'est présenté(e) devant lui ce jour et a déclaré avoir perdu <strong>{{ certificat.objet_perdu }}</strong>, depuis le <strong>{{ certificat.date_perte }}</strong>.
+                    </p>
+                    <p style="text-indent: 40px; margin-top: 8px;">
+                        En foi de quoi, le présent certificat est établi pour servir et valoir ce que de droit.
+                    </p>
+                </div>
+
+                <div class="zone-basse">
+                    <div class="qr-code-wrap">
+                        {% if qr_base64 %}
+                            <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR Code">
+                        {% endif %}
+                        <div style="font-size: 6pt; margin-top: 1px;">Validation Numérique</div>
+                    </div>
+                    <div class="signature">
+                        Fait à <strong>{% if structure.commune and structure.commune|lower != 'none' %}{{ structure.commune }}{% else %}{% if structure.sous_prefecture and structure.sous_prefecture|lower != 'none' %}{{ structure.sous_prefecture }}{% else %}................{% endif %}{% endif %}</strong>, le <strong>
+                        {% if certificat.date_etablissement.day == 1 %}premier{% else %}{{ certificat.date_etablissement|date:"d" }}{% endif %} {{ certificat.date_etablissement|date:"F Y" }}
+                        </strong><br>
+                        <strong style="display: block; margin-top: 10px;">
+                            {% if structure.commune and structure.commune|lower != 'none' %}Le Maire{% else %}Le Sous-Préfet{% endif %}
+                        </strong>
+                        <div style="height: 65px;"></div>
+                        <strong style="display: block; text-decoration: underline;">{{ certificat.nom_officier }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</body>
+</html>
