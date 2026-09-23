@@ -531,7 +531,21 @@ class CustomAdminSite(admin.AdminSite):
         a = get_object_or_404(ActeNaissance, pk=pk); s = a.structure
         tutelle = f"COMMUNE DE {s.commune}" if s and s.commune else f"SP DE {s.sous_prefecture}" if s else ""
         qr = self.generer_qr_code("COPIE INTÉGRALE", a.numero_registre, f"{a.nom_enfant} {a.prenoms_enfant}" if a.prenoms_enfant else f"{a.nom_enfant}", timezone.now().strftime('%d/%m/%Y'), tutelle)
-        return HttpResponse(render_to_string('registre/copie_integrale_print.html', {'a': a, 's': s, 'qr_base64': qr}))
+        
+        # --- LOGIQUE INTELLIGENTE : "Le" vs "En l'an" ---
+        date_lettres = a.infos_naissance_lettres
+        mois_list = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+        a_un_mois = any(m in date_lettres.lower() for m in mois_list) if date_lettres else False
+        
+        # Si la date n'a pas de mois (juste une année), on utilise "En l'an", sinon "Le"
+        prefixe_date = "En l'an" if (date_lettres and not a_un_mois) else "Le"
+        
+        return HttpResponse(render_to_string('registre/copie_integrale_print.html', {
+            'a': a, 
+            's': s, 
+            'qr_base64': qr, 
+            'prefixe_date': prefixe_date  # <-- On envoie le préfixe au fichier HTML
+        }))
 
     def imprimer_acte_mariage(self, request, pk):
         m = get_object_or_404(ActeMariage, pk=pk); s = m.structure

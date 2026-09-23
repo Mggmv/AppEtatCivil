@@ -153,7 +153,7 @@
                         {% if certificat.date_etablissement.day == 1 %}premier{% else %}{{ certificat.date_etablissement|date:"d" }}{% endif %} {{ certificat.date_etablissement|date:"F Y" }}
                         </strong><br>
                         <strong style="display: block; margin-top: 10px;">
-                            {% if structure.commune and structure.commune|lower != 'none' %}Le Maire{% else %}Le Sous-Préfet{% endif %}
+                            {% if structure.commune and structure.commune|lower != 'none' %}Le Maire{% else %}L'Officier d'etat civil{% endif %}
                         </strong>
                         <div style="height: 65px;"></div>
                         <strong style="display: block; text-decoration: underline;">{{ certificat.nom_officier }}</strong>
@@ -225,7 +225,7 @@
                         {% if certificat.date_etablissement.day == 1 %}premier{% else %}{{ certificat.date_etablissement|date:"d" }}{% endif %} {{ certificat.date_etablissement|date:"F Y" }}
                         </strong><br>
                         <strong style="display: block; margin-top: 10px;">
-                            {% if structure.commune and structure.commune|lower != 'none' %}Le Maire{% else %}Le Sous-Préfet{% endif %}
+                            {% if structure.commune and structure.commune|lower != 'none' %}Le Maire{% else %}L'Officier d'état civil{% endif %}
                         </strong>
                         <div style="height: 65px;"></div>
                         <strong style="display: block; text-decoration: underline;">{{ certificat.nom_officier }}</strong>

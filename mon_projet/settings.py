@@ -4,6 +4,20 @@ from pathlib import Path
 # Chemin de base du projet
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# --- RÉCEPTION DU CHEMIN FORCÉ PAR RUN.PY ---
+if 'APP_DATA_DIR' in os.environ:
+    # En mode exécutable, run.py nous force à utiliser Mes Documents
+    DATA_DIR = Path(os.environ['APP_DATA_DIR'])
+else:
+    # En mode développement, on utilise le dossier racine
+    DATA_DIR = BASE_DIR
+
+# Création automatique des dossiers de données s'ils n'existent pas encore
+os.makedirs(DATA_DIR, exist_ok=True)
+os.makedirs(DATA_DIR / 'media', exist_ok=True)
+os.makedirs(DATA_DIR / 'media' / 'logos_structures', exist_ok=True)
+
+
 # --- CONFIGURATION DE SÉCURITÉ ---
 SECRET_KEY = 'votre-cle-secrete-ici' # Gardez celle que vous avez déjà
 DEBUG = True # À mettre sur False en production réelle
@@ -45,8 +59,6 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-                
-                # ---> AJOUTEZ CETTE LIGNE ICI <---
                 'registre.context_processors.infos_structure', 
             ],
         },
@@ -59,7 +71,7 @@ WSGI_APPLICATION = 'mon_projet.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3', # <-- CORRIGÉ : pointe vers DATA_DIR
     }
 }
 
@@ -75,9 +87,9 @@ STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'registre/static')]
 
-# --- FICHIERS MÉDIAS (LOGOS, UPLOADS) NOUVEAU ---
+# --- FICHIERS MÉDIAS (LOGOS, UPLOADS) ---
 MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+MEDIA_ROOT = DATA_DIR / 'media' # <-- CORRIGÉ : pointe vers DATA_DIR
 
 # --- CONFIGURATION DES ACCÈS ---
 # Redirige l'agent vers le Dashboard après connexion au lieu de /accounts/profile/
