@@ -1,3 +1,4 @@
+altgraph==0.17.5
 asgiref==3.11.1
 colorama==0.4.6
 dj-database-url==3.1.2
@@ -6,8 +7,13 @@ docopt==0.6.2
 gunicorn==25.1.0
 num2words==0.5.14
 packaging==26.0
+pefile==2024.8.26
 pillow==12.1.1
+pyinstaller==6.21.0
+pyinstaller-hooks-contrib==2026.6
+pywin32-ctypes==0.2.3
 qrcode==8.2
+setuptools==83.0.0
 sqlparse==0.5.5
 tzdata==2025.3
 whitenoise==6.12.0
