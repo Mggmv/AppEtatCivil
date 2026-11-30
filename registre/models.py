@@ -405,7 +405,13 @@ class ActeDeces(models.Model):
     lieu_naissance_defunt = models.CharField(max_length=200, verbose_name="Lieu de naissance")
     profession_defunt = models.CharField(max_length=100, verbose_name="Profession")
     sexe = models.CharField(max_length=1, choices=[('M', 'Masculin'), ('F', 'Féminin')], default='M', verbose_name="Sexe")
-    
+    nationalite_defunt = models.CharField(
+        max_length=100,
+        default="Ivoirienne",
+        blank=True,
+        null=True,
+        verbose_name="Nationalité du défunt"
+    )    
     nom_pere = models.CharField(max_length=150, verbose_name="Nom du père", blank=True, null=True)
     nom_mere = models.CharField(max_length=150, verbose_name="Nom de la mère", blank=True, null=True)
     

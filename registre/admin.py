@@ -316,20 +316,21 @@ class ActeDecesAdmin(MultiTenantAdminMixin, admin.ModelAdmin):
     search_fields = ('numero_registre', 'nom_defunt', 'prenoms_defunt')
     
     fieldsets = (
-        ('1. INFORMATIONS DU DÉCÈS ET REGISTRE', {
-            'fields': (
-                'structure',
-                'numero_registre', 'annee_registre', 'date_declaration',
-                'nom_defunt', 'prenoms_defunt', 'sexe', 'date_deces', 'heure_deces', 'lieu_deces'
-            )
-        }),
-        ('2. INFORMATIONS DU DÉFUNT', {
-            'fields': (
-                'date_naissance_defunt', 'lieu_naissance_defunt', 'profession_defunt',
-                'nom_pere', 'nom_mere'
-            )
-        }),
-    )
+            ('1. INFORMATIONS DU DÉCÈS ET REGISTRE', {
+                'fields': (
+                    'structure',
+                    'numero_registre', 'annee_registre', 'date_declaration',
+                    'nom_defunt', 'prenoms_defunt', 'sexe', 'date_deces', 'heure_deces', 'lieu_deces'
+                )
+            }),
+            ('2. INFORMATIONS DU DÉFUNT', {
+                'fields': (
+                    'date_naissance_defunt', 'lieu_naissance_defunt', 'profession_defunt',
+                    'nationalite_defunt',  # <-- AJOUTÉ ICI
+                    'nom_pere', 'nom_mere'
+                )
+            }),
+        )
 
     def boutons_impression_deces(self, obj):
         url = f"/admin/registre/actedeces/{obj.id}/imprimer/"

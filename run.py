@@ -60,6 +60,9 @@ def backup_database():
 def start_django():
     from django.core.management import execute_from_command_line
     try:
+        # Applique automatiquement les nouvelles migrations sans toucher aux actes existants
+        execute_from_command_line([sys.argv[0], 'migrate', '--noinput'])
+        # Démarre le serveur local
         execute_from_command_line([sys.argv[0], 'runserver', '127.0.0.1:8026', '--noreload'])
     except Exception as e:
         import traceback

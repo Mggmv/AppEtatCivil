@@ -39,6 +39,8 @@ urlpatterns = [
     
     # Portail public de vérification
     path('verifier-acte/', views.verification_publique_acte, name='verification_publique'),
+    path('cgu/', views.cgu, name='cgu'),
+    path('confidentialite/', views.confidentialite, name='confidentialite'),
 ]
 
 if settings.DEBUG:

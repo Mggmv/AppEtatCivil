@@ -1,3 +1,4 @@
+import re
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
@@ -6,6 +7,8 @@ from django.contrib import messages
 from django.core import serializers
 from io import StringIO
 from django.core.management import call_command
+from datetime import datetime, date
+from num2words import num2words
 
 from .models import (
     ActeNaissance, ActeDeces, ActeMariage, 
@@ -105,6 +108,58 @@ def modifier_acte(request, pk):
     get_object_or_404(ActeNaissance, pk=pk)
     return redirect('dashboard')
 
+
+def formater_date_parent_en_lettres(valeur):
+    if not valeur or str(valeur).strip().lower() == 'none':
+        return ""
+    
+    texte = str(valeur).strip()
+    mois_fr = {
+        1: "janvier", 2: "février", 3: "mars", 4: "avril",
+        5: "mai", 6: "juin", 7: "juillet", 8: "août",
+        9: "septembre", 10: "octobre", 11: "novembre", 12: "décembre"
+    }
+
+    # Cas 1 : "vers 1932" ou "Vers 1932"
+    match_vers = re.match(r'^vers\s+(\d{4})$', texte, re.IGNORECASE)
+    if match_vers:
+        annee = int(match_vers.group(1))
+        annee_lettres = num2words(annee, lang='fr').replace("mille", "mil")
+        return f"vers {annee_lettres}"
+
+    # Cas 2 : Uniquement une année (ex: "1932")
+    if texte.isdigit() and len(texte) == 4:
+        annee_lettres = num2words(int(texte), lang='fr').replace("mille", "mil")
+        return f"en l'an {annee_lettres}"
+
+    # Cas 3 : Date complète (objet date ou texte JJ/MM/AAAA ou AAAA-MM-JJ)
+    dt = None
+    if isinstance(valeur, (date, datetime)):
+        dt = valeur
+    else:
+        for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
+            try:
+                dt = datetime.strptime(texte, fmt)
+                break
+            except ValueError:
+                continue
+
+    if dt:
+        jour_lettres = "premier" if dt.day == 1 else num2words(dt.day, lang='fr')
+        mois_lettres = mois_fr[dt.month]
+        annee_lettres = num2words(dt.year, lang='fr').replace("mille", "mil")
+        return f"le {jour_lettres} {mois_lettres} {annee_lettres}"
+
+    # Cas 4 : Texte libre (convertit quand même une année en chiffres s'il y en a une)
+    def remplacer_annee(m):
+        return num2words(int(m.group(0)), lang='fr').replace("mille", "mil")
+    
+    texte_converti = re.sub(r'\b(18|19|20)\d{2}\b', remplacer_annee, texte).replace("mille", "mil")
+    if texte_converti.lower().startswith(("vers ", "en ", "le ")):
+        return texte_converti
+    return f"le {texte_converti}"
+
+
 @login_required
 def voir_extrait(request, pk):
     acte = get_object_or_404(ActeNaissance, pk=pk)
@@ -112,8 +167,16 @@ def voir_extrait(request, pk):
     # ----------------------------------------------------
     # 1. NETTOYAGE DES NOMS ET PRÉNOMS DE L'ENFANT
     # ----------------------------------------------------
-    prenoms_enfant_clean = acte.prenoms_enfant if acte.prenoms_enfant and str(acte.prenoms_enfant).strip().lower() != 'none' else ""
-    nom_enfant_clean = acte.nom_enfant if acte.nom_enfant and str(acte.nom_enfant).strip().lower() != 'none' else ""
+    raw_prenom = acte.prenoms_enfant if acte.prenoms_enfant and str(acte.prenoms_enfant).strip().lower() != 'none' else ""
+    raw_nom = acte.nom_enfant if acte.nom_enfant and str(acte.nom_enfant).strip().lower() != 'none' else ""
+    
+    prenoms_enfant_clean = str(raw_prenom).strip()
+    nom_enfant_clean = str(raw_nom).strip()
+
+    # Sécurité anti-doublon : retirer le nom s'il a été saisi à la fin du prénom
+    if prenoms_enfant_clean.upper().endswith(nom_enfant_clean.upper()) and nom_enfant_clean != "":
+        longueur_nom = len(nom_enfant_clean)
+        prenoms_enfant_clean = prenoms_enfant_clean[:-longueur_nom].strip()
 
     # ----------------------------------------------------
     # 2. NETTOYAGE INTELLIGENT DE LA STRUCTURE (TUTELLE)
@@ -183,13 +246,14 @@ def voir_extrait(request, pk):
     accord_ne = "née" if sexe_enfant == 'F' else "né"
 
     # ----------------------------------------------------
-    # 4. FILIATION DÉTAILLÉE
+    # 4. FILIATION DÉTAILLÉE (DATES EN TOUTES LETTRES)
     # ----------------------------------------------------
     # PÈRE
     if acte.nom_pere and str(acte.nom_pere).strip().lower() != 'none' and str(acte.nom_pere).strip() != '':
         pere_info = f"{acte.nom_pere}"
-        if acte.date_naissance_pere and str(acte.date_naissance_pere).strip().lower() != 'none':
-            pere_info += f", né le {acte.date_naissance_pere}"
+        date_pere_lettres = formater_date_parent_en_lettres(acte.date_naissance_pere)
+        if date_pere_lettres:
+            pere_info += f", né {date_pere_lettres}"
         if acte.profession_pere and str(acte.profession_pere).strip().lower() != 'none':
             pere_info += f", {acte.profession_pere}"
         if acte.nationalite_pere and str(acte.nationalite_pere).strip().lower() != 'none':
@@ -204,8 +268,9 @@ def voir_extrait(request, pk):
     # MÈRE
     if acte.nom_mere and str(acte.nom_mere).strip().lower() != 'none' and str(acte.nom_mere).strip() != '':
         mere_info = f"{acte.nom_mere}"
-        if acte.date_naissance_mere and str(acte.date_naissance_mere).strip().lower() != 'none':
-            mere_info += f", née le {acte.date_naissance_mere}"
+        date_mere_lettres = formater_date_parent_en_lettres(acte.date_naissance_mere)
+        if date_mere_lettres:
+            mere_info += f", née {date_mere_lettres}"
         if acte.profession_mere and str(acte.profession_mere).strip().lower() != 'none':
             mere_info += f", {acte.profession_mere}"
         if acte.nationalite_mere and str(acte.nationalite_mere).strip().lower() != 'none':
@@ -509,3 +574,9 @@ def imprimer_certificat_perte(request, certificat_id):
         'qr_base64': qr_base64
     }
     return render(request, 'registre/certificat_perte_print.html', context)
+
+def cgu(request):
+    return render(request, 'registre/cgu.html')
+
+def confidentialite(request):
+    return render(request, 'registre/confidentialite.html')

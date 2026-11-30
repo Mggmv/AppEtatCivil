@@ -156,8 +156,9 @@
                     <p style="margin: 10px 0;">est {{ accord_ne }} <strong>
                         {% if prenoms_enfant_clean %}
                             <span style="text-transform: none;">{{ prenoms_enfant_clean|title }}</span>
+                        {% else %}
+                            <span style="text-transform: uppercase;">{{ nom_enfant_clean|upper }}</span>
                         {% endif %}
-                        <span style="text-transform: uppercase;">{{ nom_enfant_clean|upper }}</span>
                     </strong></p>
                     
                     <p>{{ pere_label }}<strong>{{ pere_info }}</strong></p>

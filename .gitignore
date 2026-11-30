@@ -1,0 +1,55 @@
+# ==========================================
+# ENVIRONNEMENT VIRTUEL PYTHON
+# ==========================================
+env/
+venv/
+.venv/
+ENV/
+
+# ==========================================
+# FICHIERS COMPILÉS PYTHON & CACHE
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# ==========================================
+# DJANGO : BASE DE DONNÉES, MÉDIAS & STATICS
+# ==========================================
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+sauvegardes/
+media/
+staticfiles/
+*.log
+local_settings.py
+
+# ==========================================
+# VARIABLES D'ENVIRONNEMENT & SECRETS
+# ==========================================
+.env
+.env.local
+
+# ==========================================
+# PYINSTALLER & INNO SETUP (WINDOWS)
+# ==========================================
+build/
+dist/
+Output/
+*.spec
+*.exe
+*.manifest
+*.msi
+
+# ==========================================
+# ÉDITEURS & SYSTÈME (VS CODE / WINDOWS)
+# ==========================================
+.vscode/
+.idea/
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
