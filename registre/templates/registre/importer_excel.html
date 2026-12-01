@@ -1,0 +1,29 @@
+{% extends "registre/base_agent.html" %}
+{% block title %}Importer des Naissances (Excel/CSV) - AppEtatCivil{% endblock %}
+{% block page_title %}📥 Importation des Actes de Naissance (Excel / CSV){% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 650px;">
+    <h3 style="margin-bottom: 12px; color: #0d4727;">Charger un fichier CSV</h3>
+    <p style="font-size: 13.5px; color: #5d6d7e; margin-bottom: 18px; line-height: 1.5;">
+        Sélectionnez votre fichier exporté depuis Excel au format <strong>CSV (séparateur point-virgule <code>;</code>, encodage UTF-8)</strong>.
+        Les actes seront automatiquement rattachés à votre centre d'état civil et les doublons seront ignorés.
+    </p>
+
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div style="margin-bottom: 18px;">
+            <label for="id_csv_file" style="display: block; font-weight: bold; font-size: 13px; margin-bottom: 6px; color: #0d4727;">
+                Fichier CSV à importer *
+            </label>
+            <input type="file" id="id_csv_file" name="csv_file" accept=".csv" required
+                   style="width: 100%; padding: 10px; border: 1px dashed #0d4727; border-radius: 5px; background: #f8faf9;">
+        </div>
+
+        <div style="display: flex; gap: 10px;">
+            <button type="submit" class="btn btn-success">📤 Lancer l'importation</button>
+            <a href="{% url 'dashboard' %}" class="btn btn-secondary">Annuler</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

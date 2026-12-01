@@ -39,4 +39,30 @@
         <a href="{% url 'service_ajouter' 'celibat' %}" class="btn btn-primary">+ Certificat de Célibat</a>
     </div>
 </div>
+
+<div class="card">
+    <h3 style="margin-bottom: 15px; color: #0d4727;">📖 Registre Annuel & Outils de Gestion</h3>
+
+    <!-- 1. GÉNÉRATION DU REGISTRE DES NAISSANCES PAR ANNÉE -->
+    <form method="get" action="{% url 'imprimer_registre_annuel' %}" target="_blank"
+          style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px dashed #d5e0d9;">
+        <label for="id_annee_registre" style="font-weight: bold; color: #0d4727; font-size: 13.5px;">
+            Registre des Naissances :
+        </label>
+        <select name="annee" id="id_annee_registre" required
+                style="padding: 8px 12px; border: 1px solid #bdc3c7; border-radius: 5px; font-size: 13.5px; min-width: 185px; background: #fff;">
+            <option value="">Choisir l'année...</option>
+            {% for annee in annees_disponibles %}
+                <option value="{{ annee }}">{{ annee }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary">🖨️ Générer</button>
+    </form>
+
+    <!-- 2. IMPORT EXCEL & SAUVEGARDE BASE -->
+    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <a href="{% url 'importer_naissances_excel' %}" class="btn btn-info">📥 Importer Données (Excel)</a>
+        <a href="{% url 'sauvegarder_base_sqlite' %}" class="btn btn-success">💾 Sauvegarder la Base</a>
+    </div>
+</div>
 {% endblock %}

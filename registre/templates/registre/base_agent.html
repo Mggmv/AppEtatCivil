@@ -123,6 +123,8 @@
     <a href="{% url 'service_liste' 'non-separation' %}" class="nav-link {% if active_slug == 'non-separation' %}active{% endif %}">📋 Non-Séparation Corps</a>
 
     <div class="menu-section">Outils & Données</div>
+    <a href="{% url 'importer_naissances_excel' %}" class="nav-link">📥 Importer Excel (CSV)</a>
+    <a href="{% url 'sauvegarder_base_sqlite' %}" class="nav-link">💾 Sauvegarder la Base</a>
     <a href="{% url 'exporter_donnees_completes' %}" class="nav-link">💾 Sauvegarde (JSON)</a>
     <a href="{% url 'importer_donnees_web' %}" class="nav-link">📥 Importer (USB/JSON)</a>
     {% if request.user.is_superuser %}

@@ -1,33 +1,32 @@
+import os
+import io
 import re
-from django.contrib.auth.models import User
-from django.db.models import Count
-from .models import AgentProfil
-from django.http import Http404, HttpResponse, HttpResponseRedirect
-from django.shortcuts import render, get_object_or_404, redirect
-from django.contrib.auth.decorators import login_required
-from django.db.models import Q
-from django.contrib import messages
-from django.core import serializers
-from io import StringIO, BytesIO
-from django.core.management import call_command
-from datetime import datetime, date
-from num2words import num2words
-from django.forms import modelform_factory
-
-from .models import (
-    ActeNaissance, ActeDeces, ActeMariage, 
-    CertificatResidence, CertificatCelibat, CertificatNonDeces, 
-    CertificatNonDivorce, CertificatNonRemariage, CertificatNonSeparationCorps, 
-    CertificatVie, CertificatDeclarationPerte, Structure
-)
-
-# Imports pour le QR Code
-import qrcode
-import base64
-
-# Imports pour export EXCEL / CSV / JSON
 import csv
 import json
+import qrcode
+import base64
+from io import StringIO, BytesIO
+from datetime import datetime, date
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.core import serializers
+from django.core.management import call_command
+from django.db.models import Count, Q
+from django.forms import modelform_factory
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect
+from django.shortcuts import render, get_object_or_404, redirect
+from django.utils import timezone
+from num2words import num2words
+
+from .models import (
+    ActeNaissance, ActeDeces, ActeMariage, AgentProfil,
+    CertificatResidence, CertificatCelibat, CertificatNonDeces,
+    CertificatNonDivorce, CertificatNonRemariage, CertificatNonSeparationCorps,
+    CertificatVie, CertificatDeclarationPerte, Structure
+)
 
 
 def verification_publique_acte(request):
@@ -688,14 +687,20 @@ SERVICES_CONFIG = {
 
 
 def get_entete_et_filtre_structure(request, queryset):
-    """Applique le cloisonnement multi-tenant (Commune / Sous-Préfecture) pour l'agent connecté."""
+    """Applique le cloisonnement multi-tenant (Commune / Sous-Préfecture / Régional / National)."""
     if request.user.is_superuser:
         return "Administration Centrale", queryset
-    if hasattr(request.user, 'profil') and request.user.profil.structure:
-        s = request.user.profil.structure
-        if s.commune:
-            return f"Commune de {s.commune}", queryset.filter(structure__commune=s.commune)
-        return f"Sous-Préfecture de {s.sous_prefecture}", queryset.filter(structure__sous_prefecture=s.sous_prefecture)
+    if hasattr(request.user, 'profil'):
+        profil = request.user.profil
+        if profil.role == 'NATIONAL':
+            return "Administration Centrale", queryset
+        if profil.role == 'REGIONAL' and profil.region:
+            return f"Direction Régionale : {profil.region.upper()}", queryset.filter(structure__region__iexact=profil.region)
+        if profil.structure:
+            s = profil.structure
+            if s.commune:
+                return f"Commune de {s.commune}", queryset.filter(structure__commune=s.commune)
+            return f"Sous-Préfecture de {s.sous_prefecture}", queryset.filter(structure__sous_prefecture=s.sous_prefecture)
     return "Structure non affectée", queryset.none()
 
 
@@ -732,6 +737,10 @@ def dashboard(request):
     ]
     total_certificats = sum(get_entete_et_filtre_structure(request, m.objects.all())[1].count() for m in certif_models)
 
+    # Récupération des années disponibles pour la génération du registre annuel des naissances
+    annees_brutes = qs_naiss.values_list('annee_registre', flat=True).distinct().order_by('-annee_registre')
+    annees_disponibles = [a for a in annees_brutes if a and str(a).strip() != '']
+
     return render(request, 'registre/dashboard.html', {
         'active_slug': 'dashboard',
         'entete_structure': entete,
@@ -739,6 +748,7 @@ def dashboard(request):
         'total_mariages': qs_mar.count(),
         'total_deces': qs_dec.count(),
         'total_certificats': total_certificats,
+        'annees_disponibles': annees_disponibles,
     })
 
 
@@ -887,17 +897,21 @@ def service_formulaire(request, slug, pk=None):
 
     # Restreindre la liste des centres à la tutelle de l'agent
     if 'structure' in form.fields and not request.user.is_superuser and hasattr(request.user, 'profil'):
-        s = request.user.profil.structure
-        if s.commune:
-            form.fields['structure'].queryset = Structure.objects.filter(commune=s.commune)
-        else:
-            form.fields['structure'].queryset = Structure.objects.filter(sous_prefecture=s.sous_prefecture)
-        if not instance:
-            form.fields['structure'].initial = s
+        profil = request.user.profil
+        if profil.structure:
+            s = profil.structure
+            if s.commune:
+                form.fields['structure'].queryset = Structure.objects.filter(commune=s.commune)
+            else:
+                form.fields['structure'].queryset = Structure.objects.filter(sous_prefecture=s.sous_prefecture)
+            if not instance:
+                form.fields['structure'].initial = s
+        elif profil.role == 'REGIONAL' and profil.region:
+            form.fields['structure'].queryset = Structure.objects.filter(region__iexact=profil.region)
 
     if request.method == 'POST' and form.is_valid():
         obj = form.save(commit=False)
-        if not request.user.is_superuser and hasattr(request.user, 'profil') and not obj.structure:
+        if not request.user.is_superuser and hasattr(request.user, 'profil') and request.user.profil.structure and not obj.structure:
             obj.structure = request.user.profil.structure
         obj.save()
         messages.success(request, f"✅ Enregistrement sauvegardé avec succès ({config['titre']}).")
@@ -926,6 +940,176 @@ def service_formulaire(request, slug, pk=None):
         'sections_form': sections_form,
         'action': 'Modifier' if instance else 'Ajouter',
     })
+
+
+# ============================================================
+# OUTILS DU TABLEAU DE BORD (REGISTRE ANNUEL, EXCEL, BACKUP)
+# ============================================================
+@login_required
+def imprimer_registre_annuel(request):
+    annee = request.GET.get('annee', str(timezone.now().year)).strip()
+    entete, qs = get_entete_et_filtre_structure(request, ActeNaissance.objects.all())
+    actes = qs.filter(annee_registre=annee).order_by('structure__nom_centre', 'numero_registre')
+
+    return render(request, 'registre/registre_annuel_print.html', {
+        'actes': actes,
+        'annee': annee,
+        'total': actes.count(),
+        'date_edition': timezone.now(),
+        'entete_structure': entete,
+    })
+
+
+@login_required
+def sauvegarder_base_sqlite(request):
+    db_path = str(settings.DATABASES['default']['NAME'])
+    if not os.path.exists(db_path):
+        messages.error(request, "Fichier de base de données introuvable.")
+        return redirect('dashboard')
+
+    nom_fichier = f'sauvegarde_etat_civil_{timezone.now().strftime("%d_%m_%Y")}.sqlite3'
+    return FileResponse(open(db_path, 'rb'), as_attachment=True, filename=nom_fichier)
+
+
+@login_required
+def importer_naissances_excel(request):
+    entete, _ = get_entete_et_filtre_structure(request, ActeNaissance.objects.none())
+
+    if request.method == "POST":
+        csv_file = request.FILES.get('csv_file')
+        if not csv_file or not csv_file.name.lower().endswith('.csv'):
+            messages.error(request, "Veuillez sélectionner un fichier au format CSV (séparateur point-virgule ';').")
+            return redirect('importer_naissances_excel')
+
+        try:
+            decoded_file = csv_file.read().decode('utf-8-sig')
+            reader = csv.reader(io.StringIO(decoded_file), delimiter=';')
+            try:
+                header = next(reader)
+            except StopIteration:
+                messages.error(request, "Le fichier sélectionné est vide.")
+                return redirect('importer_naissances_excel')
+
+            compteur_ajouts = 0
+            compteur_doublons = 0
+            is_old_format = len(header) < 15
+
+            agent_structure = None
+            if hasattr(request.user, 'profil') and request.user.profil.structure:
+                agent_structure = request.user.profil.structure
+
+            def parse_date(d_str):
+                if not d_str:
+                    return None
+                d_str = str(d_str).strip()
+                for fmt in ('%d/%m/%Y', '%Y-%m-%d'):
+                    try:
+                        return datetime.strptime(d_str, fmt).date()
+                    except ValueError:
+                        continue
+                return None
+
+            def parse_time(t_str):
+                if not t_str:
+                    return None
+                try:
+                    return datetime.strptime(str(t_str).strip(), '%H:%M').time()
+                except ValueError:
+                    return None
+
+            for row in reader:
+                if len(row) < 4:
+                    continue
+
+                if is_old_format:
+                    numero = row[0].strip()
+                    date_dec = parse_date(row[1]) if len(row) > 1 else None
+                    annee = str(date_dec.year) if date_dec else str(timezone.now().year)
+                    if " du " in numero.lower():
+                        numero = numero.lower().split(" du ")[0].strip()
+
+                    structure = agent_structure or Structure.objects.get_or_create(
+                        nom_centre="CENTRE INCONNU",
+                        defaults={'region': 'À DÉFINIR', 'prefecture': 'À DÉFINIR', 'sous_prefecture': "CENTRE INCONNU"}
+                    )[0]
+
+                    if ActeNaissance.objects.filter(numero_registre=numero, annee_registre=annee, structure=structure).exists():
+                        compteur_doublons += 1
+                        continue
+
+                    ActeNaissance.objects.create(
+                        numero_registre=numero,
+                        annee_registre=annee,
+                        date_declaration=date_dec,
+                        structure=structure,
+                        sexe=row[2].strip() if len(row) > 2 else 'M',
+                        nom_enfant=row[3].strip() if len(row) > 3 else '',
+                        prenoms_enfant=row[4].strip() if len(row) > 4 else '',
+                        lieu_naissance=row[5].strip() if len(row) > 5 else '',
+                        nom_pere=row[6].strip() if len(row) > 6 else '',
+                        nom_mere=row[7].strip() if len(row) > 7 else '',
+                    )
+                    compteur_ajouts += 1
+                else:
+                    if len(row) < 26:
+                        continue
+                    numero = row[0].strip()
+                    annee = row[1].strip()
+                    centre_nom = row[3].strip() or "CENTRE INCONNU"
+
+                    structure = agent_structure or Structure.objects.get_or_create(
+                        nom_centre=centre_nom,
+                        defaults={'region': 'À DÉFINIR', 'prefecture': 'À DÉFINIR', 'sous_prefecture': centre_nom}
+                    )[0]
+
+                    if ActeNaissance.objects.filter(numero_registre=numero, annee_registre=annee, structure=structure).exists():
+                        compteur_doublons += 1
+                        continue
+
+                    ActeNaissance.objects.create(
+                        numero_registre=numero,
+                        annee_registre=annee,
+                        date_declaration=parse_date(row[2]),
+                        structure=structure,
+                        nom_enfant=row[4],
+                        prenoms_enfant=row[5],
+                        sexe=row[6],
+                        date_naissance=row[7],
+                        heure_naissance=parse_time(row[8]),
+                        lieu_naissance=row[9],
+                        nom_pere=row[10],
+                        date_naissance_pere=row[11],
+                        profession_pere=row[12],
+                        domicile_pere=row[13],
+                        nationalite_pere=row[14],
+                        nom_mere=row[15],
+                        date_naissance_mere=row[16],
+                        profession_mere=row[17],
+                        domicile_mere=row[18],
+                        nationalite_mere=row[19],
+                        date_mariage=row[20],
+                        conjoint_mariage=row[21],
+                        dissolution_mariage=row[22],
+                        date_deces=row[23],
+                        lieu_deces=row[24],
+                        transcription_justice=row[25],
+                        nom_sous_prefet=row[26] if len(row) > 26 else "",
+                        nom_officier_creation=row[27] if len(row) > 27 else "",
+                    )
+                    compteur_ajouts += 1
+
+            messages.success(request, f"✅ Importation terminée : {compteur_ajouts} acte(s) ajouté(s), {compteur_doublons} doublon(s) ignoré(s).")
+            return redirect('service_liste', slug='naissances')
+
+        except Exception as e:
+            messages.error(request, f"Erreur lors de l'importation : {str(e)}")
+            return redirect('importer_naissances_excel')
+
+    return render(request, 'registre/importer_excel.html', {
+        'entete_structure': entete,
+    })
+
+
 # ============================================================
 # REDIRECTION AUTOMATIQUE SELON LE RÔLE APRÈS CONNEXION
 # ============================================================
@@ -1084,6 +1268,7 @@ def regional_structures(request):
         'region_nom': region_nom or "Toutes les régions",
         'structures': structures,
     })
+
 
 # ============================================================
 # ESPACE ADMINISTRATION NATIONALE (BASE CENTRALE)

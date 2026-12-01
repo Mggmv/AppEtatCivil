@@ -13,11 +13,10 @@ urlpatterns = [
     # Authentification
     path('accounts/', include('django.contrib.auth.urls')),
     
-    # === LA CORRECTION EST ICI ===
-    # On place cette route hors de l'influence de 'admin/'
+    # Importation JSON (Clé USB / Serveur)
     path('importer-donnees/', views.importer_donnees_web, name='importer_donnees_web'),
     
-    # Administration
+    # Administration Django
     path('admin/', custom_admin_site.urls),
     
     # Pages de travail et tableaux de bord
@@ -26,6 +25,11 @@ urlpatterns = [
     path('modifier-acte/<int:pk>/', views.modifier_acte, name='modifier_acte'),
     path('extrait/<int:pk>/', views.voir_extrait, name='voir_extrait'),
     
+    # Outils du tableau de bord (Registre annuel, Import Excel, Sauvegarde Base)
+    path('registre-annuel/imprimer/', views.imprimer_registre_annuel, name='imprimer_registre_annuel'),
+    path('importer-excel/', views.importer_naissances_excel, name='importer_naissances_excel'),
+    path('sauvegarder-base/', views.sauvegarder_base_sqlite, name='sauvegarder_base_sqlite'),
+
     # Routes d'exportation (Clé USB / CSV)
     path('export/integralite/', views.exporter_donnees_completes_json, name='exporter_donnees_completes'),
     path('exporter-registre/', views.exporter_actes_csv, name='exporter_actes'),
