@@ -30,19 +30,6 @@ class Structure(models.Model):
             raise ValidationError({'logo': "Interdit : Le logo est strictement réservé aux Mairies/Communes. Une Sous-Préfecture ne doit pas avoir de logo spécifique."})
 
 
-class AgentProfil(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profil', verbose_name="Utilisateur")
-    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, verbose_name="Structure d'affectation")
-    telephone = models.CharField(max_length=15, blank=True, null=True, verbose_name="Téléphone de l'agent")
-
-    class Meta:
-        verbose_name = "Profil Agent"
-        verbose_name_plural = "Profils Agents"
-
-    def __str__(self):
-        return f"Agent : {self.user.username} - {self.structure.sous_prefecture}"
-
-
 # ==========================================
 # 2. CERTIFICATS
 # ==========================================
@@ -514,3 +501,46 @@ class ActeMariage(models.Model):
             annee_lettres = num2words(d.year, lang='fr').replace('mille', 'mil')
             return f"{jours[d.day-1]} {mois[d.month-1]} {annee_lettres}"
         except: return str(self.date_mariage)
+
+class AgentProfil(models.Model):
+    ROLES = [
+        ('AGENT', 'Agent Local (Mairie / Sous-Préfecture)'),
+        ('REGIONAL', 'Administrateur Régional'),
+        ('NATIONAL', 'Administrateur National (Base Centrale)'),
+    ]
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profil', verbose_name="Utilisateur")
+    role = models.CharField(max_length=15, choices=ROLES, default='AGENT', verbose_name="Niveau d'accès")
+
+    # Pour les Agents locaux (obligatoire pour eux, vide pour Régional/National)
+    structure = models.ForeignKey(Structure, on_delete=models.RESTRICT, null=True, blank=True, verbose_name="Structure d'affectation")
+
+    # Pour les Admins Régionaux (ex: "CAVALLY", "TONKPI", "ABIDJAN")
+    region = models.CharField(max_length=100, blank=True, null=True, verbose_name="Région de supervision")
+
+    telephone = models.CharField(max_length=15, blank=True, null=True, verbose_name="Téléphone")
+
+    class Meta:
+        verbose_name = "Profil Utilisateur"
+        verbose_name_plural = "Profils Utilisateurs"
+
+    def clean(self):
+        super().clean()
+        if self.role == 'REGIONAL':
+            # Un admin régional supervise toute sa région, pas une seule structure
+            self.structure = None
+            if not self.region or not self.region.strip():
+                raise ValidationError({'region': "Veuillez renseigner la région de supervision."})
+            self.region = self.region.strip().upper()
+        elif self.role == 'NATIONAL':
+            self.structure = None
+            self.region = None
+        elif self.role == 'AGENT' and not self.structure:
+            raise ValidationError({'structure': "Un agent local doit obligatoirement être affecté à une structure."})
+
+    def __str__(self):
+        if self.role == 'NATIONAL':
+            return f"National : {self.user.username}"
+        if self.role == 'REGIONAL':
+            return f"Régional ({self.region}) : {self.user.username}"
+        return f"Agent : {self.user.username} - {self.structure}"

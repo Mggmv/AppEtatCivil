@@ -1,0 +1,47 @@
+{% extends "registre/base_supervision.html" %}
+{% block page_title %}Gestion des Comptes Agents — Région {{ region_nom }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h3 style="margin-bottom: 15px;">➕ Créer un compte Agent (Mairie / Sous-Préfecture)</h3>
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Structure d'affectation *</label>
+                <select name="structure_id" required>
+                    <option value="">-- Choisir une Mairie ou Sous-Préfecture --</option>
+                    {% for s in structures %}
+                        <option value="{{ s.id }}">{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label>Identifiant de connexion *</label><input type="text" name="username" placeholder="ex: agent_toulepleu" required></div>
+            <div class="form-group"><label>Mot de passe *</label><input type="password" name="password" required></div>
+            <div class="form-group"><label>Nom</label><input type="text" name="last_name"></div>
+            <div class="form-group"><label>Prénoms</label><input type="text" name="first_name"></div>
+            <div class="form-group"><label>Téléphone</label><input type="text" name="telephone" placeholder="07 XX XX XX XX"></div>
+        </div>
+        <button type="submit" class="btn btn-success" style="margin-top: 16px;">💾 Créer le compte Agent</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3>👥 Agents enregistrés dans la région</h3>
+    <table>
+        <thead><tr><th>Identifiant</th><th>Nom & Prénoms</th><th>Structure</th><th>Téléphone</th></tr></thead>
+        <tbody>
+            {% for a in agents %}
+            <tr>
+                <td><strong>{{ a.user.username }}</strong></td>
+                <td>{{ a.user.get_full_name|default:"—" }}</td>
+                <td>{{ a.structure }}</td>
+                <td>{{ a.telephone|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" style="text-align:center;">Aucun agent créé pour le moment.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

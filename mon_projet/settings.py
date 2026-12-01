@@ -71,7 +71,7 @@ WSGI_APPLICATION = 'mon_projet.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': DATA_DIR / 'db.sqlite3', # <-- CORRIGÉ : pointe vers DATA_DIR
+        'NAME': DATA_DIR / 'db.sqlite3',
     }
 }
 
@@ -89,12 +89,11 @@ STATICFILES_DIRS = [os.path.join(BASE_DIR, 'registre/static')]
 
 # --- FICHIERS MÉDIAS (LOGOS, UPLOADS) ---
 MEDIA_URL = '/media/'
-MEDIA_ROOT = DATA_DIR / 'media' # <-- CORRIGÉ : pointe vers DATA_DIR
-
-# --- CONFIGURATION DES ACCÈS ---
-# Redirige l'agent vers le Dashboard après connexion au lieu de /accounts/profile/
-LOGIN_REDIRECT_URL = 'dashboard'
-# Redirige vers la page d'accueil après déconnexion
-LOGOUT_REDIRECT_URL = 'home'
+MEDIA_ROOT = DATA_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# --- CONFIGURATION DES ACCÈS ---
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'redirection_espace'
+LOGOUT_REDIRECT_URL = 'login'

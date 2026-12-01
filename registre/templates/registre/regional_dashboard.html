@@ -1,0 +1,38 @@
+{% extends "registre/base_supervision.html" %}
+{% block page_title %}Tableau de bord Régional — {{ region_nom }}{% endblock %}
+
+{% block content %}
+<div class="grid-stats">
+    <div class="card" style="border-top: 4px solid #0b3d91;"><div>Centres / Mairies / SP</div><h2 style="margin-top:8px; color:#0b3d91;">{{ total_structures }}</h2></div>
+    <div class="card" style="border-top: 4px solid #f39c12;"><div>Agents actifs</div><h2 style="margin-top:8px; color:#d68910;">{{ total_agents }}</h2></div>
+    <div class="card" style="border-top: 4px solid #27ae60;"><div>Actes de Naissance</div><h2 style="margin-top:8px; color:#27ae60;">{{ total_naissances }}</h2></div>
+    <div class="card" style="border-top: 4px solid #17a2b8;"><div>Actes de Mariage</div><h2 style="margin-top:8px; color:#17a2b8;">{{ total_mariages }}</h2></div>
+    <div class="card" style="border-top: 4px solid #5d6d7e;"><div>Actes de Décès</div><h2 style="margin-top:8px; color:#5d6d7e;">{{ total_deces }}</h2></div>
+</div>
+
+<div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>🏛️ Activité par Centre d'État Civil</h3>
+        <a href="{% url 'regional_agents' %}" class="btn btn-success">+ Créer un compte Agent</a>
+    </div>
+    <table>
+        <thead>
+            <tr><th>Département</th><th>Commune / Sous-Préfecture</th><th>Centre</th><th>Naissances</th><th>Mariages</th><th>Décès</th></tr>
+        </thead>
+        <tbody>
+            {% for item in stats_centres %}
+            <tr>
+                <td>{{ item.structure.prefecture }}</td>
+                <td>{% if item.structure.commune %}Mairie de {{ item.structure.commune }}{% else %}SP de {{ item.structure.sous_prefecture }}{% endif %}</td>
+                <td><strong>{{ item.structure.nom_centre }}</strong></td>
+                <td>{{ item.naissances }}</td>
+                <td>{{ item.mariages }}</td>
+                <td>{{ item.deces }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="text-align:center;">Aucun centre enregistré dans cette région.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

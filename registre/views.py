@@ -1,14 +1,18 @@
 import re
+from django.contrib.auth.models import User
+from django.db.models import Count
+from .models import AgentProfil
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.http import HttpResponse, HttpResponseRedirect
 from django.contrib import messages
 from django.core import serializers
-from io import StringIO
+from io import StringIO, BytesIO
 from django.core.management import call_command
 from datetime import datetime, date
 from num2words import num2words
+from django.forms import modelform_factory
 
 from .models import (
     ActeNaissance, ActeDeces, ActeMariage, 
@@ -20,7 +24,6 @@ from .models import (
 # Imports pour le QR Code
 import qrcode
 import base64
-from io import BytesIO
 
 # Imports pour export EXCEL / CSV / JSON
 import csv
@@ -94,19 +97,15 @@ def verification_publique_acte(request):
 def home(request):
     return render(request, 'registre/home.html')
 
-@login_required
-def dashboard(request):
-    actes = ActeNaissance.objects.all().order_by('-date_declaration')
-    return render(request, 'registre/dashboard.html', {'actes': actes})
 
 @login_required
 def ajouter_acte(request):
-    return render(request, 'registre/dashboard.html', {})
+    return redirect('service_ajouter', slug='naissances')
+
 
 @login_required
 def modifier_acte(request, pk):
-    get_object_or_404(ActeNaissance, pk=pk)
-    return redirect('dashboard')
+    return redirect('service_modifier', slug='naissances', pk=pk)
 
 
 def formater_date_parent_en_lettres(valeur):
@@ -339,6 +338,7 @@ def exporter_donnees_completes_json(request):
     response['Content-Disposition'] = 'attachment; filename="sauvegarde_integrale_etat_civil.json"'
     return response
 
+
 @login_required
 def importer_donnees_web(request):
     if request.method == 'POST' and request.FILES.get('fichier_json'):
@@ -387,7 +387,6 @@ def importer_donnees_web(request):
                         stats["crees"] += 1
 
                 elif modele == 'registre.actenaissance':
-                    # Contrôle strict : Seuls le numéro, l'année et le centre définissent un doublon
                     acte_existant = ActeNaissance.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
@@ -404,7 +403,6 @@ def importer_donnees_web(request):
                         stats["crees"] += 1
 
                 elif modele == 'registre.actedeces':
-                    # Contrôle strict
                     acte_existant = ActeDeces.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
@@ -421,7 +419,6 @@ def importer_donnees_web(request):
                         stats["crees"] += 1
 
                 elif modele == 'registre.actemariage':
-                    # Contrôle strict
                     acte_existant = ActeMariage.objects.filter(
                         numero_registre=champs.get('numero_registre'),
                         annee_registre=champs.get('annee_registre'),
@@ -483,6 +480,7 @@ def exporter_actes_csv(request):
         writer.writerow([acte.numero_registre, acte.date_declaration, acte.sexe, acte.nom_enfant, acte.prenoms_enfant])
     return response
 
+
 @login_required
 def exporter_deces_csv(request):
     response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
@@ -492,6 +490,7 @@ def exporter_deces_csv(request):
     for d in ActeDeces.objects.all():
         writer.writerow([d.numero_registre, d.date_declaration, d.sexe, d.nom_defunt, d.prenoms_defunt, d.date_deces])
     return response
+
 
 @login_required
 def exporter_mariage_csv(request):
@@ -503,13 +502,13 @@ def exporter_mariage_csv(request):
         writer.writerow([m.numero_registre, m.annee_registre, m.date_mariage, m.nom_prenoms_epoux, m.nom_prenoms_epouse])
     return response
 
+
 def imprimer_certificat_residence(request, certificat_id):
     c = get_object_or_404(CertificatResidence, id=certificat_id)
     structure = c.structure if c.structure else Structure.objects.first()
 
     date_str = c.date_etablissement.strftime('%d/%m/%Y') if c.date_etablissement else ""
     
-    # Nettoyage Structure pour le QR Code
     est_commune = False
     tutelle_nom = ""
     if structure:
@@ -539,13 +538,13 @@ def imprimer_certificat_residence(request, certificat_id):
     }
     return render(request, 'registre/certificat_residence_print.html', context)
 
+
 def imprimer_certificat_perte(request, certificat_id):
     c = get_object_or_404(CertificatDeclarationPerte, id=certificat_id)
     structure = c.structure if c.structure else Structure.objects.first()
 
     date_str = c.date_etablissement.strftime('%d/%m/%Y') if c.date_etablissement else ""
     
-    # Nettoyage Structure pour le QR Code
     est_commune = False
     tutelle_nom = ""
     if structure:
@@ -575,8 +574,594 @@ def imprimer_certificat_perte(request, certificat_id):
     }
     return render(request, 'registre/certificat_perte_print.html', context)
 
+
 def cgu(request):
     return render(request, 'registre/cgu.html')
 
+
 def confidentialite(request):
     return render(request, 'registre/confidentialite.html')
+
+
+# ============================================================
+# CONFIGURATION DES SERVICES DE L'ESPACE AGENT (PORTAIL WEB)
+# ============================================================
+SERVICES_CONFIG = {
+    'naissances': {
+        'titre': 'Actes de Naissance', 'icone': '👶', 'model': ActeNaissance,
+        'search_fields': ['numero_registre', 'nom_enfant', 'prenoms_enfant', 'nom_mere'],
+        'print_url': lambda obj: f"/extrait/{obj.id}/",
+        'copie_url': lambda obj: f"/admin/acte_naissance/{obj.id}/copie_integrale/",
+        'sections': [
+            ("1. L'ENFANT ET LE REGISTRE", [
+                'structure', 'numero_registre', 'annee_registre', 'date_declaration',
+                'nom_enfant', 'prenoms_enfant', 'sexe', 'date_naissance', 'heure_naissance', 'lieu_naissance'
+            ]),
+            ("2. FILIATION (PÈRE ET MÈRE)", [
+                'nom_pere', 'date_naissance_pere', 'profession_pere', 'domicile_pere', 'nationalite_pere',
+                'nom_mere', 'date_naissance_mere', 'profession_mere', 'domicile_mere', 'nationalite_mere'
+            ]),
+            ("3. MENTIONS ÉVENTUELLES", [
+                'date_mariage', 'conjoint_mariage', 'dissolution_mariage',
+                'date_deces', 'lieu_deces', 'mention_mariage'
+            ]),
+            ("4. OFFICIERS, SIGNATAIRES ET TRANSCRIPTION", [
+                'nom_sous_prefet', 'nom_officier_creation', 'declarant', 'signataires', 'transcription_justice'
+            ]),
+        ],
+    },
+    'mariages': {
+        'titre': 'Actes de Mariage', 'icone': '💍', 'model': ActeMariage,
+        'search_fields': ['numero_registre', 'nom_prenoms_epoux', 'nom_prenoms_epouse'],
+        'print_url': lambda obj: f"/admin/acte_mariage/{obj.id}/imprimer/",
+        'sections': [
+            ("1. INFORMATIONS DU REGISTRE", [
+                'structure', 'numero_registre', 'annee_registre', 'date_mariage', 'date_etablissement', 'nom_officier'
+            ]),
+            ("2. L'ÉPOUX (LE MARI)", [
+                'nom_prenoms_epoux', 'date_naissance_epoux', 'lieu_naissance_epoux', 'nationalite_epoux',
+                'pere_epoux', 'nationalite_pere_epoux', 'mere_epoux', 'nationalite_mere_epoux', 'domicile_parents_epoux'
+            ]),
+            ("3. L'ÉPOUSE (LA FEMME)", [
+                'nom_prenoms_epouse', 'date_naissance_epouse', 'lieu_naissance_epouse', 'nationalite_epouse',
+                'pere_epouse', 'nationalite_pere_epouse', 'mere_epouse', 'nationalite_mere_epouse', 'domicile_parents_epouse'
+            ]),
+            ("4. MENTIONS MARGINALES", ['mentions_marginales']),
+        ],
+    },
+    'deces': {
+        'titre': 'Actes de Décès', 'icone': '🕊️', 'model': ActeDeces,
+        'search_fields': ['numero_registre', 'nom_defunt', 'prenoms_defunt'],
+        'print_url': lambda obj: f"/admin/registre/actedeces/{obj.id}/imprimer/",
+        'sections': [
+            ("1. INFORMATIONS DU DÉCÈS ET REGISTRE", [
+                'structure', 'numero_registre', 'annee_registre', 'date_declaration',
+                'nom_defunt', 'prenoms_defunt', 'sexe', 'date_deces', 'heure_deces', 'lieu_deces'
+            ]),
+            ("2. INFORMATIONS DU DÉFUNT", [
+                'date_naissance_defunt', 'lieu_naissance_defunt', 'profession_defunt',
+                'nationalite_defunt', 'nom_pere', 'nom_mere'
+            ]),
+        ],
+    },
+    'residence': {
+        'titre': 'Certificats de Résidence', 'icone': '🏠', 'model': CertificatResidence,
+        'search_fields': ['numero_certificat', 'nom', 'prenoms'],
+        'print_url': lambda obj: f"/certificat/{obj.id}/imprimer/",
+    },
+    'celibat': {
+        'titre': 'Certificats de Célibat', 'icone': '📄', 'model': CertificatCelibat,
+        'search_fields': ['numero_certificat', 'nom_prenoms'],
+        'print_url': lambda obj: f"/admin/certificat_celibat/{obj.id}/imprimer/",
+    },
+    'vie': {
+        'titre': 'Certificats de Vie', 'icone': '❤️', 'model': CertificatVie,
+        'search_fields': ['numero_certificat', 'nom_prenoms'],
+        'print_url': lambda obj: f"/admin/certificat_vie/{obj.id}/imprimer/",
+    },
+    'perte': {
+        'titre': 'Déclarations de Perte', 'icone': '🔍', 'model': CertificatDeclarationPerte,
+        'search_fields': ['numero_certificat', 'nom', 'prenoms', 'objet_perdu'],
+        'print_url': lambda obj: f"/certificat-perte/{obj.id}/imprimer/",
+    },
+    'non-deces': {
+        'titre': 'Non-Déclaration de Décès', 'icone': '📋', 'model': CertificatNonDeces,
+        'search_fields': ['numero_certificat', 'nom_defunt'],
+        'print_url': lambda obj: f"/admin/certificat_non_deces/{obj.id}/imprimer/",
+    },
+    'non-divorce': {
+        'titre': 'Certificats de Non-Divorce', 'icone': '📋', 'model': CertificatNonDivorce,
+        'search_fields': ['numero_certificat', 'nom_prenoms'],
+        'print_url': lambda obj: f"/admin/certificat_non_divorce/{obj.id}/imprimer/",
+    },
+    'non-remariage': {
+        'titre': 'Certificats de Non-Remariage', 'icone': '📋', 'model': CertificatNonRemariage,
+        'search_fields': ['numero_certificat', 'nom_prenoms'],
+        'print_url': lambda obj: f"/admin/certificat_non_remariage/{obj.id}/imprimer/",
+    },
+    'non-separation': {
+        'titre': 'Non-Séparation de Corps', 'icone': '📋', 'model': CertificatNonSeparationCorps,
+        'search_fields': ['numero_certificat', 'nom_prenoms'],
+        'print_url': lambda obj: f"/admin/certificat_non_separation/{obj.id}/imprimer/",
+    },
+}
+
+
+def get_entete_et_filtre_structure(request, queryset):
+    """Applique le cloisonnement multi-tenant (Commune / Sous-Préfecture) pour l'agent connecté."""
+    if request.user.is_superuser:
+        return "Administration Centrale", queryset
+    if hasattr(request.user, 'profil') and request.user.profil.structure:
+        s = request.user.profil.structure
+        if s.commune:
+            return f"Commune de {s.commune}", queryset.filter(structure__commune=s.commune)
+        return f"Sous-Préfecture de {s.sous_prefecture}", queryset.filter(structure__sous_prefecture=s.sous_prefecture)
+    return "Structure non affectée", queryset.none()
+
+
+def formater_libelle_liste(slug, obj):
+    """Affiche le numéro complet avec la date de déclaration pour les actes."""
+    if slug == 'naissances':
+        date_dec = obj.date_declaration.strftime('%d/%m/%Y') if obj.date_declaration else ""
+        ref = f"Acte N° {obj.numero_registre} du {date_dec}" if date_dec else f"Acte N° {obj.numero_registre}"
+        prenoms = obj.prenoms_enfant or ""
+        return f"{ref} — {obj.nom_enfant} {prenoms}".strip()
+
+    if slug == 'deces':
+        date_dec = obj.date_declaration.strftime('%d/%m/%Y') if obj.date_declaration else ""
+        ref = f"Acte N° {obj.numero_registre} du {date_dec}" if date_dec else f"Acte N° {obj.numero_registre}"
+        return f"{ref} — {obj.nom_defunt} {obj.prenoms_defunt}".strip()
+
+    if slug == 'mariages':
+        date_m = obj.date_mariage.strftime('%d/%m/%Y') if obj.date_mariage else ""
+        ref = f"Acte N° {obj.numero_registre} du {date_m}" if date_m else f"Acte N° {obj.numero_registre}"
+        return f"{ref} — {obj.nom_prenoms_epoux} & {obj.nom_prenoms_epouse}"
+
+    return str(obj)
+
+
+@login_required
+def dashboard(request):
+    entete, qs_naiss = get_entete_et_filtre_structure(request, ActeNaissance.objects.all())
+    _, qs_mar = get_entete_et_filtre_structure(request, ActeMariage.objects.all())
+    _, qs_dec = get_entete_et_filtre_structure(request, ActeDeces.objects.all())
+
+    certif_models = [
+        CertificatResidence, CertificatCelibat, CertificatVie, CertificatDeclarationPerte,
+        CertificatNonDeces, CertificatNonDivorce, CertificatNonRemariage, CertificatNonSeparationCorps
+    ]
+    total_certificats = sum(get_entete_et_filtre_structure(request, m.objects.all())[1].count() for m in certif_models)
+
+    return render(request, 'registre/dashboard.html', {
+        'active_slug': 'dashboard',
+        'entete_structure': entete,
+        'total_naissances': qs_naiss.count(),
+        'total_mariages': qs_mar.count(),
+        'total_deces': qs_dec.count(),
+        'total_certificats': total_certificats,
+    })
+
+
+def _filtrer_date_flexible(qs, field_name, valeur_date):
+    """Filtre une date qu'elle soit enregistrée en texte (JJ/MM/AAAA) ou en DateField."""
+    val = valeur_date.strip().replace('-', '/')
+    filtre = Q(**{f"{field_name}__icontains": val})
+    try:
+        dt = datetime.strptime(val, '%d/%m/%Y').date()
+        filtre |= Q(**{field_name: dt})
+    except ValueError:
+        pass
+    return qs.filter(filtre)
+
+
+def _appliquer_recherche_deux_niveaux(qs, slug, q_reference, q_nom, q_prenoms, q_date, q_mere):
+    """Applique la recherche à 2 niveaux : Référence complète OU Identité du citoyen."""
+    est_certificat = slug not in ['naissances', 'mariages', 'deces']
+    champ_num = 'numero_certificat' if est_certificat else 'numero_registre'
+
+    # --- NIVEAU 1 : RECHERCHE PAR RÉFÉRENCE COMPLÈTE (ex: 1170 du 22/09/2022) ---
+    if q_reference:
+        ref_clean = q_reference.strip()
+        ref_lower = ref_clean.lower()
+
+        if " du " in ref_lower:
+            morceaux = ref_lower.split(" du ", 1)
+            num = morceaux[0].strip()
+            date_str = morceaux[1].strip().replace('-', '/')
+            nums = [num, str(int(num))] if num.isdigit() else [num]
+
+            filtre_num = Q(**{f"{champ_num}__in": nums}) | Q(**{f"{champ_num}__iexact": num})
+            filtre_date = Q()
+
+            try:
+                date_obj = datetime.strptime(date_str, '%d/%m/%Y').date()
+                if slug in ['naissances', 'deces']:
+                    filtre_date = Q(date_declaration=date_obj)
+                    if slug == 'naissances':
+                        filtre_date |= Q(date_naissance__icontains=date_str)
+                elif slug == 'mariages':
+                    filtre_date = Q(date_mariage=date_obj) | Q(date_etablissement=date_obj)
+                else:
+                    filtre_date = Q(date_etablissement=date_obj)
+            except ValueError:
+                if slug == 'naissances':
+                    filtre_date = Q(date_naissance__icontains=date_str)
+
+            # Couvre aussi le cas où la référence complète a été saisie telle quelle en base
+            qs = qs.filter((filtre_num & filtre_date) | Q(**{f"{champ_num}__iexact": ref_clean}))
+        else:
+            qs = qs.filter(**{f"{champ_num}__icontains": ref_clean})
+
+    # --- NIVEAU 2 : RECHERCHE PAR IDENTITÉ DU CITOYEN ---
+    if q_nom:
+        if slug == 'naissances':
+            qs = qs.filter(nom_enfant__icontains=q_nom)
+        elif slug in ['deces', 'non-deces']:
+            qs = qs.filter(nom_defunt__icontains=q_nom)
+        elif slug == 'mariages':
+            qs = qs.filter(nom_prenoms_epoux__icontains=q_nom)
+        elif slug in ['residence', 'perte']:
+            qs = qs.filter(nom__icontains=q_nom)
+        else:
+            qs = qs.filter(nom_prenoms__icontains=q_nom)
+
+    if q_prenoms:
+        if slug == 'naissances':
+            qs = qs.filter(prenoms_enfant__icontains=q_prenoms)
+        elif slug == 'deces':
+            qs = qs.filter(prenoms_defunt__icontains=q_prenoms)
+        elif slug == 'mariages':
+            qs = qs.filter(nom_prenoms_epouse__icontains=q_prenoms)
+        elif slug in ['residence', 'perte']:
+            qs = qs.filter(prenoms__icontains=q_prenoms)
+
+    if q_date:
+        if slug == 'naissances':
+            qs = _filtrer_date_flexible(qs, 'date_naissance', q_date)
+        elif slug == 'deces':
+            qs = _filtrer_date_flexible(qs, 'date_deces', q_date)
+        elif slug == 'mariages':
+            qs = _filtrer_date_flexible(qs, 'date_mariage', q_date)
+        else:
+            qs = _filtrer_date_flexible(qs, 'date_etablissement', q_date)
+
+    if q_mere and slug in ['naissances', 'deces']:
+        qs = qs.filter(nom_mere__icontains=q_mere)
+
+    return qs
+
+
+@login_required
+def service_liste(request, slug):
+    config = SERVICES_CONFIG.get(slug)
+    if not config:
+        raise Http404("Service introuvable")
+
+    entete, qs = get_entete_et_filtre_structure(request, config['model'].objects.all().order_by('-id'))
+
+    q_reference = request.GET.get('q_reference', '').strip()
+    q_nom = request.GET.get('q_nom', '').strip()
+    q_prenoms = request.GET.get('q_prenoms', '').strip()
+    q_date = request.GET.get('q_date', '').strip()
+    q_mere = request.GET.get('q_mere', '').strip()
+
+    recherche_active = any([q_reference, q_nom, q_prenoms, q_date, q_mere])
+    if recherche_active:
+        qs = _appliquer_recherche_deux_niveaux(qs, slug, q_reference, q_nom, q_prenoms, q_date, q_mere)
+
+    items = []
+    for obj in qs[:100]:
+        items.append({
+            'obj': obj,
+            'libelle': formater_libelle_liste(slug, obj),
+            'print_url': config['print_url'](obj) if 'print_url' in config else None,
+            'copie_url': config['copie_url'](obj) if 'copie_url' in config else None,
+        })
+
+    return render(request, 'registre/service_liste.html', {
+        'active_slug': slug,
+        'entete_structure': entete,
+        'config': config,
+        'items': items,
+        'q_reference': q_reference,
+        'q_nom': q_nom,
+        'q_prenoms': q_prenoms,
+        'q_date': q_date,
+        'q_mere': q_mere,
+        'recherche_active': recherche_active,
+    })
+
+
+@login_required
+def service_formulaire(request, slug, pk=None):
+    config = SERVICES_CONFIG.get(slug)
+    if not config:
+        raise Http404("Service introuvable")
+
+    ModelClass = config['model']
+    entete, qs_autorise = get_entete_et_filtre_structure(request, ModelClass.objects.all())
+    instance = get_object_or_404(qs_autorise, pk=pk) if pk else None
+
+    FormClass = modelform_factory(ModelClass, fields='__all__')
+    form = FormClass(request.POST or None, instance=instance)
+
+    # Restreindre la liste des centres à la tutelle de l'agent
+    if 'structure' in form.fields and not request.user.is_superuser and hasattr(request.user, 'profil'):
+        s = request.user.profil.structure
+        if s.commune:
+            form.fields['structure'].queryset = Structure.objects.filter(commune=s.commune)
+        else:
+            form.fields['structure'].queryset = Structure.objects.filter(sous_prefecture=s.sous_prefecture)
+        if not instance:
+            form.fields['structure'].initial = s
+
+    if request.method == 'POST' and form.is_valid():
+        obj = form.save(commit=False)
+        if not request.user.is_superuser and hasattr(request.user, 'profil') and not obj.structure:
+            obj.structure = request.user.profil.structure
+        obj.save()
+        messages.success(request, f"✅ Enregistrement sauvegardé avec succès ({config['titre']}).")
+        return redirect('service_liste', slug=slug)
+
+    # Regroupement des champs par section
+    sections_form = []
+    if 'sections' in config:
+        champs_places = set()
+        for titre_sec, noms_champs in config['sections']:
+            champs_sec = [form[nom] for nom in noms_champs if nom in form.fields]
+            champs_places.update(noms_champs)
+            if champs_sec:
+                sections_form.append((titre_sec, champs_sec))
+        restants = [form[nom] for nom in form.fields if nom not in champs_places]
+        if restants:
+            sections_form.append(("AUTRES INFORMATIONS", restants))
+    else:
+        sections_form.append((config['titre'].upper(), list(form)))
+
+    return render(request, 'registre/service_form.html', {
+        'active_slug': slug,
+        'entete_structure': entete,
+        'config': config,
+        'form': form,
+        'sections_form': sections_form,
+        'action': 'Modifier' if instance else 'Ajouter',
+    })
+# ============================================================
+# REDIRECTION AUTOMATIQUE SELON LE RÔLE APRÈS CONNEXION
+# ============================================================
+@login_required
+def redirection_espace(request):
+    if request.user.is_superuser:
+        return redirect('national_dashboard')
+    if hasattr(request.user, 'profil'):
+        role = request.user.profil.role
+        if role == 'NATIONAL':
+            return redirect('national_dashboard')
+        if role == 'REGIONAL':
+            return redirect('regional_dashboard')
+    return redirect('dashboard')
+
+
+# ============================================================
+# ESPACE ADMINISTRATION RÉGIONALE
+# ============================================================
+def _verifier_acces_regional(request):
+    if request.user.is_superuser:
+        return True, request.GET.get('region', '')
+    if hasattr(request.user, 'profil') and request.user.profil.role == 'REGIONAL' and request.user.profil.region:
+        return True, request.user.profil.region.strip()
+    return False, None
+
+
+@login_required
+def regional_dashboard(request):
+    autorise, region_nom = _verifier_acces_regional(request)
+    if not autorise:
+        messages.error(request, "Accès réservé à l'Administration Régionale.")
+        return redirect('redirection_espace')
+
+    structures = Structure.objects.filter(region__iexact=region_nom) if region_nom else Structure.objects.all()
+    naissances = ActeNaissance.objects.filter(structure__in=structures)
+    mariages = ActeMariage.objects.filter(structure__in=structures)
+    deces = ActeDeces.objects.filter(structure__in=structures)
+    agents = AgentProfil.objects.filter(role='AGENT', structure__in=structures).select_related('user', 'structure')
+
+    stats_centres = []
+    for s in structures.order_by('prefecture', 'nom_centre'):
+        stats_centres.append({
+            'structure': s,
+            'naissances': ActeNaissance.objects.filter(structure=s).count(),
+            'mariages': ActeMariage.objects.filter(structure=s).count(),
+            'deces': ActeDeces.objects.filter(structure=s).count(),
+        })
+
+    return render(request, 'registre/regional_dashboard.html', {
+        'espace': 'REGIONAL',
+        'active_menu': 'reg_dashboard',
+        'region_nom': region_nom or "Toutes les régions",
+        'total_structures': structures.count(),
+        'total_agents': agents.count(),
+        'total_naissances': naissances.count(),
+        'total_mariages': mariages.count(),
+        'total_deces': deces.count(),
+        'stats_centres': stats_centres,
+    })
+
+
+@login_required
+def regional_agents(request):
+    autorise, region_nom = _verifier_acces_regional(request)
+    if not autorise:
+        return redirect('redirection_espace')
+
+    structures = Structure.objects.filter(region__iexact=region_nom).order_by('prefecture', 'nom_centre') if region_nom else Structure.objects.all()
+
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '').strip()
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        telephone = request.POST.get('telephone', '').strip()
+        structure_id = request.POST.get('structure_id')
+
+        if not username or not password or not structure_id:
+            messages.error(request, "Veuillez remplir l'identifiant, le mot de passe et la structure.")
+        elif User.objects.filter(username=username).exists():
+            messages.error(request, f"L'identifiant '{username}' existe déjà.")
+        else:
+            structure_cible = get_object_or_404(structures, id=structure_id)
+            user = User.objects.create_user(
+                username=username, password=password,
+                first_name=first_name, last_name=last_name, is_staff=True
+            )
+            AgentProfil.objects.create(
+                user=user, role='AGENT', structure=structure_cible,
+                region=structure_cible.region, telephone=telephone
+            )
+            messages.success(request, f"✅ Compte agent '{username}' créé pour {structure_cible.nom_centre}.")
+            return redirect('regional_agents')
+
+    agents = AgentProfil.objects.filter(role='AGENT', structure__in=structures).select_related('user', 'structure').order_by('-id')
+    return render(request, 'registre/regional_agents.html', {
+        'espace': 'REGIONAL',
+        'active_menu': 'reg_agents',
+        'region_nom': region_nom or "Toutes les régions",
+        'structures': structures,
+        'agents': agents,
+    })
+
+
+@login_required
+def regional_structures(request):
+    autorise, region_nom = _verifier_acces_regional(request)
+    if not autorise:
+        return redirect('redirection_espace')
+
+    structures = Structure.objects.filter(region__iexact=region_nom).order_by('prefecture', 'nom_centre') if region_nom else Structure.objects.all()
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'creer')
+
+        # Mise à jour du logo d'une Mairie déjà enregistrée
+        if action == 'maj_logo':
+            struct_id = request.POST.get('structure_id')
+            logo_fichier = request.FILES.get('logo')
+            structure_cible = get_object_or_404(structures, id=struct_id)
+            if not structure_cible.commune:
+                messages.error(request, "Seules les Communes / Mairies peuvent avoir un logo personnalisé.")
+            elif not logo_fichier:
+                messages.error(request, "Veuillez sélectionner une image avant d'enregistrer.")
+            else:
+                structure_cible.logo = logo_fichier
+                structure_cible.save()
+                messages.success(request, f"✅ Logo enregistré pour la Commune de {structure_cible.commune} ({structure_cible.nom_centre}).")
+            return redirect('regional_structures')
+
+        # Création d'une nouvelle structure
+        prefecture = request.POST.get('prefecture', '').strip()
+        type_tutelle = request.POST.get('type_tutelle', 'sous_prefecture')
+        nom_tutelle = request.POST.get('nom_tutelle', '').strip()
+        nom_centre = request.POST.get('nom_centre', '').strip()
+        logo_fichier = request.FILES.get('logo') if type_tutelle == 'commune' else None
+
+        if not prefecture or not nom_tutelle or not nom_centre:
+            messages.error(request, "Tous les champs obligatoires doivent être remplis.")
+        else:
+            Structure.objects.create(
+                region=region_nom or request.POST.get('region', '').strip(),
+                prefecture=prefecture,
+                commune=nom_tutelle if type_tutelle == 'commune' else None,
+                sous_prefecture=nom_tutelle if type_tutelle == 'sous_prefecture' else None,
+                nom_centre=nom_centre,
+                logo=logo_fichier
+            )
+            messages.success(request, f"✅ Centre '{nom_centre}' ajouté à la région {region_nom}.")
+            return redirect('regional_structures')
+
+    return render(request, 'registre/regional_structures.html', {
+        'espace': 'REGIONAL',
+        'active_menu': 'reg_structures',
+        'region_nom': region_nom or "Toutes les régions",
+        'structures': structures,
+    })
+
+# ============================================================
+# ESPACE ADMINISTRATION NATIONALE (BASE CENTRALE)
+# ============================================================
+def _verifier_acces_national(request):
+    if request.user.is_superuser:
+        return True
+    return hasattr(request.user, 'profil') and request.user.profil.role == 'NATIONAL'
+
+
+@login_required
+def national_dashboard(request):
+    if not _verifier_acces_national(request):
+        messages.error(request, "Accès réservé à l'Administration Nationale.")
+        return redirect('redirection_espace')
+
+    q = request.GET.get('q', '').strip()
+    resultats_recherche = None
+    if q:
+        resultats_recherche = ActeNaissance.objects.filter(
+            Q(numero_registre__icontains=q) | Q(nom_enfant__icontains=q) | Q(prenoms_enfant__icontains=q)
+        ).select_related('structure').order_by('-id')[:50]
+
+    regions_brutes = Structure.objects.exclude(region__isnull=True).exclude(region='').values_list('region', flat=True).distinct()
+    stats_regions = []
+    for reg in sorted(set(r.strip().upper() for r in regions_brutes)):
+        s_reg = Structure.objects.filter(region__iexact=reg)
+        stats_regions.append({
+            'region': reg,
+            'centres': s_reg.count(),
+            'naissances': ActeNaissance.objects.filter(structure__in=s_reg).count(),
+            'mariages': ActeMariage.objects.filter(structure__in=s_reg).count(),
+            'deces': ActeDeces.objects.filter(structure__in=s_reg).count(),
+        })
+
+    return render(request, 'registre/national_dashboard.html', {
+        'espace': 'NATIONAL',
+        'active_menu': 'nat_dashboard',
+        'total_regions': len(stats_regions),
+        'total_structures': Structure.objects.count(),
+        'total_naissances': ActeNaissance.objects.count(),
+        'total_mariages': ActeMariage.objects.count(),
+        'total_deces': ActeDeces.objects.count(),
+        'stats_regions': stats_regions,
+        'q': q,
+        'resultats_recherche': resultats_recherche,
+    })
+
+
+@login_required
+def national_regionaux(request):
+    if not _verifier_acces_national(request):
+        return redirect('redirection_espace')
+
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '').strip()
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        region = request.POST.get('region', '').strip().upper()
+        telephone = request.POST.get('telephone', '').strip()
+
+        if not username or not password or not region:
+            messages.error(request, "Veuillez renseigner l'identifiant, le mot de passe et la région.")
+        elif User.objects.filter(username=username).exists():
+            messages.error(request, f"L'identifiant '{username}' existe déjà.")
+        else:
+            user = User.objects.create_user(
+                username=username, password=password,
+                first_name=first_name, last_name=last_name, is_staff=True
+            )
+            AgentProfil.objects.create(user=user, role='REGIONAL', region=region, telephone=telephone)
+            messages.success(request, f"✅ Administrateur Régional '{username}' créé pour la région {region}.")
+            return redirect('national_regionaux')
+
+    regionaux = AgentProfil.objects.filter(role='REGIONAL').select_related('user').order_by('region')
+    return render(request, 'registre/national_regionaux.html', {
+        'espace': 'NATIONAL',
+        'active_menu': 'nat_regionaux',
+        'regionaux': regionaux,
+    })

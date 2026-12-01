@@ -1,0 +1,170 @@
+{% extends "registre/base_agent.html" %}
+{% block title %}{{ config.titre }} - AppEtatCivil{% endblock %}
+{% block page_title %}{{ config.icone }} {{ config.titre }}{% endblock %}
+
+{% block content %}
+<style>
+    .search-panel {
+        background: #f8faf9;
+        border: 1px solid #d5e0d9;
+        border-radius: 6px;
+        padding: 16px;
+        margin-bottom: 18px;
+    }
+    .search-block {
+        margin-bottom: 14px;
+        padding-bottom: 14px;
+        border-bottom: 1px dashed #ccd6d0;
+    }
+    .search-block:last-child {
+        margin-bottom: 0;
+        padding-bottom: 0;
+        border-bottom: none;
+    }
+    .search-block-title {
+        font-size: 13px;
+        font-weight: bold;
+        color: #0d4727;
+        margin-bottom: 10px;
+    }
+    .search-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+    }
+    .search-field {
+        display: flex;
+        flex-direction: column;
+        min-width: 170px;
+        flex: 1;
+    }
+    .search-field label {
+        font-size: 12px;
+        font-weight: bold;
+        color: #34495e;
+        margin-bottom: 4px;
+    }
+    .search-field input {
+        padding: 8px 10px;
+        border: 1px solid #bdc3c7;
+        border-radius: 4px;
+        font-size: 13.5px;
+        background: #fff;
+    }
+    .search-field input:focus {
+        outline: none;
+        border-color: #0d4727;
+    }
+</style>
+
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <div style="font-size: 14px; color: #5d6d7e;">
+            {% if recherche_active %}
+                Résultats trouvés : <strong>{{ items|length }}</strong>
+            {% else %}
+                Derniers enregistrements (100 max.)
+            {% endif %}
+        </div>
+        <a href="{% url 'service_ajouter' active_slug %}" class="btn btn-success">+ Ajouter</a>
+    </div>
+
+    <!-- FORMULAIRE DE RECHERCHE À 2 NIVEAUX -->
+    <form method="get" class="search-panel">
+        <!-- NIVEAU 1 : RÉFÉRENCE COMPLÈTE -->
+        <div class="search-block">
+            <div class="search-block-title">1. Recherche par Référence de l'Acte</div>
+            <div class="search-row">
+                <div class="search-field" style="max-width: 340px;">
+                    <label for="id_q_reference">Référence complète :</label>
+                    <input type="text" id="id_q_reference" name="q_reference" value="{{ q_reference }}"
+                           placeholder="Ex: 1170 du 22/09/2022 ou 1170">
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-primary">🔍 Chercher l'acte</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- NIVEAU 2 : IDENTITÉ DU CITOYEN -->
+        <div class="search-block">
+            <div class="search-block-title">2. Recherche par Identité du Citoyen</div>
+            <div class="search-row">
+                <div class="search-field">
+                    <label for="id_q_nom">
+                        {% if active_slug == 'mariages' %}Époux (Nom & Prénoms) :{% elif active_slug in 'celibat,vie,non-divorce,non-remariage,non-separation' %}Nom & Prénoms :{% else %}Nom :{% endif %}
+                    </label>
+                    <input type="text" id="id_q_nom" name="q_nom" value="{{ q_nom }}" placeholder="Nom de famille">
+                </div>
+
+                {% if active_slug in 'naissances,deces,mariages,residence,perte' %}
+                <div class="search-field">
+                    <label for="id_q_prenoms">
+                        {% if active_slug == 'mariages' %}Épouse (Nom & Prénoms) :{% else %}Prénoms :{% endif %}
+                    </label>
+                    <input type="text" id="id_q_prenoms" name="q_prenoms" value="{{ q_prenoms }}" placeholder="Prénoms">
+                </div>
+                {% endif %}
+
+                <div class="search-field" style="max-width: 190px;">
+                    <label for="id_q_date">
+                        {% if active_slug == 'naissances' %}Date de naissance :{% elif active_slug == 'deces' %}Date de décès :{% elif active_slug == 'mariages' %}Date de mariage :{% else %}Date d'établissement :{% endif %}
+                    </label>
+                    <input type="text" id="id_q_date" name="q_date" value="{{ q_date }}" placeholder="jj/mm/aaaa">
+                </div>
+
+                {% if active_slug in 'naissances,deces' %}
+                <div class="search-field">
+                    <label for="id_q_mere">Nom de la mère :</label>
+                    <input type="text" id="id_q_mere" name="q_mere" value="{{ q_mere }}" placeholder="Nom de la mère">
+                </div>
+                {% endif %}
+
+                <div style="display: flex; gap: 8px;">
+                    <button type="submit" class="btn btn-info">🔍 Chercher la personne</button>
+                    {% if recherche_active %}
+                        <a href="{% url 'service_liste' active_slug %}" class="btn btn-secondary">Réinitialiser</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- TABLEAU DES RÉSULTATS -->
+    <table>
+        <thead>
+            <tr>
+                <th>Référence / Libellé</th>
+                <th style="width: 140px;">Centre</th>
+                <th style="width: 340px; white-space: nowrap;">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            <tr>
+                <td><strong>{{ item.libelle }}</strong></td>
+                <td>{{ item.obj.structure.nom_centre|default:"—" }}</td>
+                <td style="white-space: nowrap;">
+                    <div style="display: flex; gap: 6px; flex-wrap: nowrap; align-items: center;">
+                        <a href="{% url 'service_modifier' active_slug item.obj.id %}" class="btn btn-primary btn-sm" style="white-space: nowrap;">✏️ Modifier</a>
+                        {% if item.print_url %}
+                            <a href="{{ item.print_url }}" target="_blank" class="btn btn-info btn-sm" style="white-space: nowrap;">🖨️ Imprimer</a>
+                        {% endif %}
+                        {% if item.copie_url %}
+                            <a href="{{ item.copie_url }}" target="_blank" class="btn btn-success btn-sm" style="white-space: nowrap;">📄 Copie Intégrale</a>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="3" style="text-align: center; padding: 25px; color: #7f8c8d;">
+                    Aucun enregistrement trouvé. Cliquez sur <strong>+ Ajouter</strong> ou modifiez vos critères de recherche.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,4 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_submodules
+
+hiddenimports = ['mon_projet.settings', 'mon_projet.urls', 'registre.urls', 'registre.context_processors', 'django.template.defaulttags', 'django.template.loader_tags', 'django.templatetags.tz', 'django.templatetags.static', 'html.parser', 'math', 'django.contrib.messages.middleware', 'django.contrib.auth.middleware', 'django.contrib.auth.views', 'django.contrib.sessions.middleware', 'django.middleware.security', 'django.middleware.common', 'django.middleware.csrf', 'django.middleware.clickjacking', 'django.contrib.admin.apps', 'django.contrib.auth.apps', 'django.contrib.contenttypes.apps', 'django.contrib.sessions.apps', 'django.contrib.messages.apps', 'django.contrib.staticfiles.apps', 'django.core.management.commands.migrate', 'django.core.management.commands.runserver', 'whitenoise.middleware', 'qrcode', 'PIL', 'num2words', 'num2words.lang_FR']
+hiddenimports += collect_submodules('registre.migrations')
 
 
 a = Analysis(
@@ -6,7 +10,7 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[('mon_projet', 'mon_projet'), ('registre', 'registre'), ('templates', 'templates'), ('media', 'media'), ('db.sqlite3', '.')],
-    hiddenimports=['mon_projet.settings', 'mon_projet.urls', 'django.template.defaulttags', 'django.template.loader_tags', 'django.templatetags.tz', 'django.templatetags.static', 'html.parser', 'math', 'django.contrib.messages.middleware', 'django.contrib.auth.middleware', 'django.contrib.sessions.middleware', 'django.middleware.security', 'django.middleware.common', 'django.middleware.csrf', 'django.middleware.clickjacking', 'django.contrib.admin.apps', 'django.contrib.auth.apps', 'django.contrib.contenttypes.apps', 'django.contrib.sessions.apps', 'django.contrib.messages.apps', 'django.contrib.staticfiles.apps', 'registre.urls', 'whitenoise.middleware', 'qrcode', 'PIL', 'num2words'],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

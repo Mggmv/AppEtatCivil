@@ -1,149 +1,42 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tableau de Bord - État Civil CI</title>
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background-color: #f4f7f6; color: #333; }
-        
-        /* Barre de navigation officielle */
-        .navbar { 
-            background: #004494; 
-            color: white; 
-            padding: 10px 30px; 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1); 
-            border-bottom: 4px solid #ff8200; 
-        }
-        
-        .nav-brand { display: flex; align-items: center; gap: 15px; }
-        .logo-nav { height: 60px; width: auto; background-color: white; border-radius: 4px; padding: 4px; }
-        
-        .container { padding: 30px; max-width: 1100px; margin: auto; }
-        
-        /* Cartes et Tableaux */
-        .card { background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; }
-        
-        h2 { color: #004494; margin-top: 0; margin-bottom: 0; }
-        .table-header-box { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #28a745; padding-bottom: 10px; margin-bottom: 15px; }
+{% extends "registre/base_agent.html" %}
+{% block title %}Tableau de bord - AppEtatCivil{% endblock %}
+{% block page_title %}Tableau de bord de la circonscription{% endblock %}
 
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
-        th { background-color: #f8f9fa; color: #666; font-weight: 600; }
-        
-        /* Boutons */
-        .btn-add { 
-            background: #28a745; color: white; padding: 12px 20px; 
-            text-decoration: none; border-radius: 5px; font-weight: bold; 
-            display: inline-block; transition: 0.3s;
-        }
-        .btn-add:hover { background: #218838; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        
-        .btn-export {
-            background: #1d6f42; color: white; padding: 8px 15px; 
-            text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 14px;
-            display: inline-flex; align-items: center; transition: 0.3s;
-        }
-        .btn-export:hover { background: #144c2d; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        
-        .btn-view { background: #004494; color: white; padding: 6px 12px; text-decoration: none; border-radius: 4px; font-size: 13px; }
-        .btn-edit { background: #ffc107; color: #212529; padding: 6px 12px; text-decoration: none; border-radius: 4px; font-size: 13px; margin-left: 5px; }
-        
-        .status-badge { background: #e8f5e9; color: #2e7d32; padding: 4px 8px; border-radius: 20px; font-size: 12px; font-weight: bold; }
-    </style>
-</head>
-<body>
-
-    <nav class="navbar">
-        <div class="nav-brand">
-            <img src="{% static 'registre/logo.png' %}" alt="Armoiries CI" class="logo-nav">
-            <div>
-                <span style="font-weight: bold; font-size: 18px; display: block;">RÉPUBLIQUE DE CÔTE D'IVOIRE</span>
-                <span style="font-size: 14px; color: #e0e0e0;">Système d'État Civil - Sous-Préfecture</span>
-            </div>
-        </div>
-        <div>
-            <span>Utilisateur : <strong>{{ user.username }}</strong></span>
-            <a href="{% url 'logout' %}" style="color: white; margin-left: 20px; font-size: 13px;">Déconnexion</a>
-        </div>
-    </nav>
-
-    <div class="container">
-        <div class="card" style="display: flex; justify-content: space-between; align-items: center; border-left: 5px solid #28a745;">
-            <div>
-                <h3 style="margin: 0;">Gestion des Naissances</h3>
-                <p style="margin: 5px 0 0 0; color: #666; font-size: 14px;">Enregistrez un nouvel acte ou modifiez les informations existantes.</p>
-            </div>
-            <a href="{% url 'ajouter_acte' %}" class="btn-add">+ ENREGISTRER UNE NAISSANCE</a>
-        </div>
-
-        <!-- SECTION DE GESTION DES DONNÉES ET SYNCHRONISATION -->
-        <div class="card" style="border-left: 5px solid #004494;">
-            <h3 style="margin-top: 0; color: #004494;">🔗 Synchronisation et Sauvegarde</h3>
-            <p style="color: #666; font-size: 14px; margin-bottom: 15px;">Exportez l'intégralité des données pour les transférer sur clé USB, ou importez une sauvegarde sur le serveur central.</p>
-            
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                <a href="{% url 'exporter_donnees_completes' %}" class="btn" style="background: #004494; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; font-weight: bold; font-size: 13px;">
-                    💾 Télécharger Sauvegarde Intégrale (Clé USB)
-                </a>
-                
-                <a href="{% url 'importer_donnees_web' %}" class="btn" style="background: #28a745; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; font-weight: bold; font-size: 13px;">
-                    📥 Importer Fichier (Serveur Central)
-                </a>
-                
-                <a href="{% url 'exporter_actes_csv' %}" class="btn" style="background: #6c757d; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; font-size: 13px;">
-                    📊 CSV Naissances
-                </a>
-                <a href="{% url 'exporter_deces_csv' %}" class="btn" style="background: #6c757d; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; font-size: 13px;">
-                    📊 CSV Décès
-                </a>
-                <a href="{% url 'exporter_mariage_csv' %}" class="btn" style="background: #6c757d; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; font-size: 13px;">
-                    📊 CSV Mariages
-                </a>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="table-header-box">
-                <h2>Registre des Dernières Déclarations</h2>
-                <a href="{% url 'exporter_actes' %}" class="btn-export">📊 Exporter en Excel</a>
-            </div>
-            
-            <table>
-                <thead>
-                    <tr>
-                        <th>Nom et Prénoms de l'Enfant</th>
-                        <th>Date de Naissance</th>
-                        <th>Lieu</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for acte in actes %}
-                    <tr>
-                        <td><strong>{{ acte.nom_complet_officiel|upper }}</strong></td>
-                        <td>{{ acte.date_naissance|date:"d/m/Y" }}</td>
-                        <td>{{ acte.lieu_naissance }}</td>
-                        <td>
-                            <a href="{% url 'voir_extrait' acte.pk %}" class="btn-view">🖨️ Extrait</a>
-                            <a href="{% url 'modifier_acte' acte.pk %}" class="btn-edit">✏️ Modifier</a>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="4" style="text-align: center; color: #999; padding: 40px;">
-                            Aucun acte n'est encore enregistré dans le système.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+{% block content %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin-bottom: 25px;">
+    <div class="card" style="border-top: 4px solid #0d4727;">
+        <div style="font-size: 13px; color: #5d6d7e;">Actes de Naissance</div>
+        <div style="font-size: 32px; font-weight: bold; color: #0d4727; margin: 8px 0;">{{ total_naissances }}</div>
+        <a href="{% url 'service_liste' 'naissances' %}" class="btn btn-primary btn-sm">Gérer →</a>
     </div>
 
-</body>
-</html>
+    <div class="card" style="border-top: 4px solid #ff8200;">
+        <div style="font-size: 13px; color: #5d6d7e;">Actes de Mariage</div>
+        <div style="font-size: 32px; font-weight: bold; color: #e67300; margin: 8px 0;">{{ total_mariages }}</div>
+        <a href="{% url 'service_liste' 'mariages' %}" class="btn btn-info btn-sm">Gérer →</a>
+    </div>
+
+    <div class="card" style="border-top: 4px solid #1e8449;">
+        <div style="font-size: 13px; color: #5d6d7e;">Actes de Décès</div>
+        <div style="font-size: 32px; font-weight: bold; color: #1e8449; margin: 8px 0;">{{ total_deces }}</div>
+        <a href="{% url 'service_liste' 'deces' %}" class="btn btn-success btn-sm">Gérer →</a>
+    </div>
+
+    <div class="card" style="border-top: 4px solid #f39c12;">
+        <div style="font-size: 13px; color: #5d6d7e;">Certificats délivrés</div>
+        <div style="font-size: 32px; font-weight: bold; color: #d68910; margin: 8px 0;">{{ total_certificats }}</div>
+        <a href="{% url 'service_liste' 'residence' %}" class="btn btn-info btn-sm">Consulter →</a>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-bottom: 12px; color: #0d4727;">⚡ Actions rapides</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <a href="{% url 'service_ajouter' 'naissances' %}" class="btn btn-primary">+ Nouvel Acte de Naissance</a>
+        <a href="{% url 'service_ajouter' 'mariages' %}" class="btn btn-info">+ Nouvel Acte de Mariage</a>
+        <a href="{% url 'service_ajouter' 'deces' %}" class="btn btn-success">+ Nouvel Acte de Décès</a>
+        <a href="{% url 'service_ajouter' 'residence' %}" class="btn btn-info">+ Certificat de Résidence</a>
+        <a href="{% url 'service_ajouter' 'celibat' %}" class="btn btn-primary">+ Certificat de Célibat</a>
+    </div>
+</div>
+{% endblock %}

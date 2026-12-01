@@ -1,0 +1,39 @@
+{% extends "registre/base_supervision.html" %}
+{% block page_title %}Gestion des Administrateurs Régionaux{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h3 style="margin-bottom: 15px;">➕ Créer un Administrateur Régional</h3>
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div class="form-group"><label>Région de supervision *</label><input type="text" name="region" placeholder="Ex: CAVALLY" required></div>
+            <div class="form-group"><label>Identifiant *</label><input type="text" name="username" placeholder="ex: admin_cavally" required></div>
+            <div class="form-group"><label>Mot de passe *</label><input type="password" name="password" required></div>
+            <div class="form-group"><label>Nom</label><input type="text" name="last_name"></div>
+            <div class="form-group"><label>Prénoms</label><input type="text" name="first_name"></div>
+            <div class="form-group"><label>Téléphone</label><input type="text" name="telephone"></div>
+        </div>
+        <button type="submit" class="btn btn-success" style="margin-top: 16px;">💾 Créer l'Admin Régional</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3>👔 Administrateurs Régionaux enregistrés</h3>
+    <table>
+        <thead><tr><th>Région</th><th>Identifiant</th><th>Nom & Prénoms</th><th>Téléphone</th></tr></thead>
+        <tbody>
+            {% for r in regionaux %}
+            <tr>
+                <td><strong>{{ r.region }}</strong></td>
+                <td>{{ r.user.username }}</td>
+                <td>{{ r.user.get_full_name|default:"—" }}</td>
+                <td>{{ r.telephone|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" style="text-align:center;">Aucun administrateur régional créé.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

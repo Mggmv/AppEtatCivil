@@ -71,7 +71,8 @@
                 </div>
                 
                 {% if s.commune and s.commune|lower != 'none' and s.logo %}
-                    <img src="{{ s.logo.url }}" class="armoirie-gauche" alt="Logo Mairie">
+                    <img src="{{ s.logo.url }}" class="armoirie-gauche" alt="Logo Mairie"
+                         onerror="this.onerror=null; this.src='{% static 'registre/logo.png' %}';">
                 {% else %}
                     <img src="{% static 'registre/logo.png' %}" class="armoirie-gauche" alt="Logo CI">
                 {% endif %}

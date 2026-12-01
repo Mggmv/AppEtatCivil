@@ -1,0 +1,112 @@
+{% extends "registre/base_supervision.html" %}
+{% load static %}
+{% block page_title %}Centres d'État Civil — Région {{ region_nom }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h3 style="margin-bottom: 15px;">➕ Ajouter une Mairie ou Sous-Préfecture</h3>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="creer">
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Département / Préfecture *</label>
+                <input type="text" name="prefecture" placeholder="Ex: TOULEPLEU" required>
+            </div>
+            <div class="form-group">
+                <label>Type de tutelle *</label>
+                <select name="type_tutelle" id="id_type_tutelle" onchange="toggleLogoField()">
+                    <option value="sous_prefecture">Sous-Préfecture (Armoiries CI)</option>
+                    <option value="commune">Commune / Mairie (Logo personnalisé)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Nom de la Commune ou SP *</label>
+                <input type="text" name="nom_tutelle" placeholder="Ex: TOULEPLEU" required>
+            </div>
+            <div class="form-group">
+                <label>Nom du Centre d'État Civil *</label>
+                <input type="text" name="nom_centre" placeholder="Ex: CENTRE PRINCIPAL" required>
+            </div>
+            <div class="form-group" id="bloc_logo_mairie" style="display: none;">
+                <label style="color: #0d4727;">🖼️ Logo de la Mairie (PNG / JPG)</label>
+                <input type="file" name="logo" id="id_logo_input" accept="image/*" style="background: #f8faf9; border: 1px dashed #0d4727;">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top: 16px;">💾 Ajouter le Centre</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3>🏛️ Liste des Centres de la région</h3>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 70px;">Emblème</th>
+                <th>Département</th>
+                <th>Commune</th>
+                <th>Sous-Préfecture</th>
+                <th>Centre</th>
+                <th>Logo Mairie</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in structures %}
+            <tr>
+                <td style="text-align: center;">
+                    {% if s.commune and s.logo %}
+                        <img src="{{ s.logo.url }}" alt="Logo {{ s.commune }}"
+                             style="height: 36px; width: 36px; object-fit: contain; border-radius: 4px; border: 1px solid #ddd; background: #fff;"
+                             onerror="this.onerror=null; this.src='{% static 'registre/logo.png' %}';">
+                    {% else %}
+                        <img src="{% static 'registre/logo.png' %}" alt="Armoiries CI"
+                             style="height: 36px; width: 36px; object-fit: contain;">
+                    {% endif %}
+                </td>
+                <td>{{ s.prefecture }}</td>
+                <td>{{ s.commune|default:"—" }}</td>
+                <td>{{ s.sous_prefecture|default:"—" }}</td>
+                <td><strong>{{ s.nom_centre }}</strong></td>
+                <td>
+                    {% if s.commune %}
+                        <form method="post" enctype="multipart/form-data" style="display: flex; gap: 6px; align-items: center;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="maj_logo">
+                            <input type="hidden" name="structure_id" value="{{ s.id }}">
+                            <input type="file" name="logo" accept="image/*" required style="font-size: 11.5px; max-width: 190px;">
+                            <button type="submit" class="btn btn-success" style="padding: 5px 10px; font-size: 11.5px;">Enregistrer</button>
+                        </form>
+                    {% else %}
+                        <span style="font-size: 12px; color: #7f8c8d; font-style: italic;">Armoiries nationales</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6" style="text-align: center; padding: 20px; color: #7f8c8d;">
+                    Aucun centre enregistré dans cette région.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+function toggleLogoField() {
+    const selectTutelle = document.getElementById('id_type_tutelle');
+    const blocLogo = document.getElementById('bloc_logo_mairie');
+    const inputLogo = document.getElementById('id_logo_input');
+
+    if (selectTutelle.value === 'commune') {
+        blocLogo.style.display = 'block';
+    } else {
+        blocLogo.style.display = 'none';
+        if (inputLogo) inputLogo.value = '';
+    }
+}
+
+// Exécute aussi au chargement de la page si "Commune / Mairie" est déjà sélectionné
+document.addEventListener('DOMContentLoaded', toggleLogoField);
+</script>
+{% endblock %}

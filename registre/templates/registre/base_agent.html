@@ -1,0 +1,168 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Espace Agent - AppEtatCivil{% endblock %}</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: "Segoe UI", Arial, sans-serif; background: #f4f7f5; color: #2c3e50; display: flex; min-height: 100vh; }
+
+        /* --- MENU LATÉRAL GAUCHE (VERT & ORANGE) --- */
+        .sidebar {
+            width: 270px; background: #0d4727; color: #ecf0f1;
+            display: flex; flex-direction: column; position: fixed;
+            top: 0; bottom: 0; left: 0; overflow-y: auto; z-index: 100;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.15);
+        }
+        .sidebar-header {
+            padding: 20px 15px; text-align: center; background: #08301a;
+            border-bottom: 4px solid #ff8200;
+        }
+        .sidebar-header img { width: 55px; height: auto; margin-bottom: 8px; }
+        .sidebar-header h2 { font-size: 16px; letter-spacing: 0.5px; color: #fff; }
+        .sidebar-header p { font-size: 11px; color: #ffb347; margin-top: 4px; text-transform: uppercase; font-weight: bold; }
+
+        .menu-section {
+            padding: 12px 15px 5px; font-size: 11px; font-weight: bold;
+            text-transform: uppercase; color: #82b396; letter-spacing: 1px;
+        }
+        .nav-link {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 18px; color: #e8f5e9; text-decoration: none;
+            font-size: 13.5px; border-left: 4px solid transparent; transition: 0.2s;
+        }
+        .nav-link:hover { background: #145c34; color: #fff; }
+        .nav-link.active { background: #145c34; color: #fff; border-left-color: #ff8200; font-weight: bold; }
+
+        .sidebar-footer {
+            margin-top: auto; padding: 15px; background: #08301a;
+            font-size: 11px; text-align: center; border-top: 1px solid #196b3d;
+        }
+        .sidebar-footer a { color: #a5d6a7; text-decoration: none; margin: 0 6px; }
+        .sidebar-footer a:hover { color: #ff8200; }
+
+        /* --- ZONE DE TRAVAIL DROITE --- */
+        .main-wrapper { margin-left: 270px; flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+        .topbar {
+            background: #fff; padding: 14px 25px; display: flex;
+            justify-content: space-between; align-items: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06); border-bottom: 2px solid #ff8200;
+            position: sticky; top: 0; z-index: 50;
+        }
+        .topbar-title { font-size: 17px; font-weight: bold; color: #0d4727; }
+        .topbar-user { display: flex; align-items: center; gap: 15px; font-size: 13px; }
+        .btn-logout {
+            background: #d35400; color: #fff; padding: 6px 12px; border-radius: 4px;
+            text-decoration: none; font-weight: bold; font-size: 12px; border: none; cursor: pointer;
+        }
+        .btn-logout:hover { background: #a04000; }
+
+        .workspace { padding: 25px; flex: 1; }
+
+        /* --- COMPOSANTS RÉUTILISABLES --- */
+        .card { background: #fff; border-radius: 8px; padding: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+        .btn {
+            display: inline-block; padding: 8px 15px; border-radius: 5px;
+            text-decoration: none; font-size: 13px; font-weight: bold; cursor: pointer; border: none;
+        }
+        .btn-primary { background: #0d4727; color: #fff; }
+        .btn-primary:hover { background: #08301a; }
+        .btn-success { background: #1e8449; color: #fff; }
+        .btn-success:hover { background: #145a32; }
+        .btn-info { background: #ff8200; color: #fff; }
+        .btn-info:hover { background: #e67300; }
+        .btn-secondary { background: #5d6d7e; color: #fff; }
+        .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+        .alert { padding: 12px 16px; border-radius: 5px; margin-bottom: 18px; font-size: 14px; font-weight: 500; }
+        .alert-success { background: #d4edda; color: #155724; border-left: 4px solid #1e8449; }
+        .alert-error { background: #f8d7da; color: #721c24; border-left: 4px solid #dc3545; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13.5px; }
+        th { background: #0d4727; color: #fff; text-align: left; padding: 11px 12px; }
+        td { padding: 10px 12px; border-bottom: 1px solid #ecf0f1; }
+        tr:hover { background: #f1f8f4; }
+    </style>
+</head>
+<body>
+
+<!-- MENU LATÉRAL GAUCHE -->
+<aside class="sidebar">
+    <div class="sidebar-header">
+        {% if logo_structure_url %}
+            <img src="{{ logo_structure_url }}" alt="Logo Mairie"
+                 style="width: 60px; height: 60px; object-fit: contain; background: #fff; border-radius: 6px; padding: 3px; margin-bottom: 8px;">
+        {% else %}
+            <img src="{% static 'registre/logo.png' %}" alt="Armoiries de Côte d'Ivoire"
+                 style="width: 55px; height: auto; margin-bottom: 8px;" onerror="this.style.display='none'">
+        {% endif %}
+        <h2 style="font-size: 13px; text-transform: uppercase; color: #f5dd5d; letter-spacing: 0.5px;">République de Côte d'Ivoire</h2>
+        <div style="font-size: 11px; color: #ffffff; margin-top: 3px; text-transform: uppercase;">Système d'État Civil</div>
+        <p>{{ entete_structure|default:"Administration Centrale" }}</p>
+    </div>
+
+    <div class="menu-section">Principal</div>
+    <a href="{% url 'dashboard' %}" class="nav-link {% if active_slug == 'dashboard' %}active{% endif %}">📊 Tableau de bord</a>
+
+    <div class="menu-section">Actes d'État Civil</div>
+    <a href="{% url 'service_liste' 'naissances' %}" class="nav-link {% if active_slug == 'naissances' %}active{% endif %}">👶 Actes de Naissance</a>
+    <a href="{% url 'service_liste' 'mariages' %}" class="nav-link {% if active_slug == 'mariages' %}active{% endif %}">💍 Actes de Mariage</a>
+    <a href="{% url 'service_liste' 'deces' %}" class="nav-link {% if active_slug == 'deces' %}active{% endif %}">🕊️ Actes de Décès</a>
+
+    <div class="menu-section">Certificats Administratifs</div>
+    <a href="{% url 'service_liste' 'residence' %}" class="nav-link {% if active_slug == 'residence' %}active{% endif %}">🏠 Résidence</a>
+    <a href="{% url 'service_liste' 'celibat' %}" class="nav-link {% if active_slug == 'celibat' %}active{% endif %}">📄 Célibat</a>
+    <a href="{% url 'service_liste' 'vie' %}" class="nav-link {% if active_slug == 'vie' %}active{% endif %}">❤️ Certificat de Vie</a>
+    <a href="{% url 'service_liste' 'perte' %}" class="nav-link {% if active_slug == 'perte' %}active{% endif %}">🔍 Déclaration de Perte</a>
+    <a href="{% url 'service_liste' 'non-deces' %}" class="nav-link {% if active_slug == 'non-deces' %}active{% endif %}">📋 Non-Déclaration Décès</a>
+    <a href="{% url 'service_liste' 'non-divorce' %}" class="nav-link {% if active_slug == 'non-divorce' %}active{% endif %}">📋 Non-Divorce</a>
+    <a href="{% url 'service_liste' 'non-remariage' %}" class="nav-link {% if active_slug == 'non-remariage' %}active{% endif %}">📋 Non-Remariage</a>
+    <a href="{% url 'service_liste' 'non-separation' %}" class="nav-link {% if active_slug == 'non-separation' %}active{% endif %}">📋 Non-Séparation Corps</a>
+
+    <div class="menu-section">Outils & Données</div>
+    <a href="{% url 'exporter_donnees_completes' %}" class="nav-link">💾 Sauvegarde (JSON)</a>
+    <a href="{% url 'importer_donnees_web' %}" class="nav-link">📥 Importer (USB/JSON)</a>
+    {% if request.user.is_superuser %}
+        <a href="/admin/" class="nav-link" target="_blank">⚙️ Super-Admin Django</a>
+    {% endif %}
+
+    <div class="sidebar-footer">
+        <div>
+            <a href="{% url 'cgu' %}">CGU</a> •
+            <a href="{% url 'confidentialite' %}">Confidentialité</a>
+        </div>
+        <div style="margin-top: 6px; color: #a5d6a7;">
+            <strong style="color: #fff;">AppEtatCivil</strong> • © MGG Consulting
+        </div>
+    </div>
+</aside>
+
+<!-- ZONE DE TRAVAIL DROITE -->
+<div class="main-wrapper">
+    <header class="topbar">
+        <div class="topbar-title">{% block page_title %}Tableau de bord{% endblock %}</div>
+        <div class="topbar-user">
+            <span>👤 <strong>{{ request.user.get_full_name|default:request.user.username }}</strong></span>
+            <form method="post" action="{% url 'logout' %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="btn-logout">Déconnexion</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="workspace">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+</body>
+</html>

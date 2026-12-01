@@ -59,7 +59,8 @@
                 {% if s.commune and s.commune|lower != 'none' %}
                     <p class="txt-admin">COMMUNE DE {{ s.commune|upper }}</p>
                     {% if s.logo %}
-                        <img src="{{ s.logo.url }}" class="logo-embleme" alt="Logo Mairie">
+                        <img src="{{ s.logo.url }}" class="logo-embleme" alt="Logo Mairie"
+                             onerror="this.onerror=null; this.src='{% static 'registre/logo.png' %}';">
                     {% else %}
                         <img src="{% static 'registre/logo.png' %}" class="logo-embleme" alt="Logo CI">
                     {% endif %}

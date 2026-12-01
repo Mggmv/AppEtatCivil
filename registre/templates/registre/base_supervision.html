@@ -1,0 +1,143 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Administration - AppEtatCivil{% endblock %}</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: "Segoe UI", Arial, sans-serif; background: #f4f7f5; color: #2c3e50; display: flex; min-height: 100vh; }
+
+        /* --- MENU LATÉRAL GAUCHE (VERT & ORANGE) --- */
+        .sidebar {
+            width: 270px; background: #0d4727; color: #ecf0f1; display: flex; flex-direction: column;
+            position: fixed; top: 0; bottom: 0; left: 0; overflow-y: auto; z-index: 100;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.15);
+        }
+        .sidebar-header {
+            padding: 20px 15px; text-align: center; background: #08301a;
+            border-bottom: 4px solid #ff8200;
+        }
+        .sidebar-header img { width: 55px; height: auto; margin-bottom: 8px; }
+        .sidebar-header h2 { font-size: 13px; text-transform: uppercase; color: #f5dd5d; letter-spacing: 0.5px; }
+        .sidebar-header p { font-size: 11px; color: #ffb347; margin-top: 5px; text-transform: uppercase; font-weight: bold; }
+
+        .menu-section {
+            padding: 14px 15px 5px; font-size: 11px; font-weight: bold;
+            text-transform: uppercase; color: #82b396; letter-spacing: 1px;
+        }
+        .nav-link {
+            display: flex; align-items: center; gap: 10px; padding: 11px 18px;
+            color: #e8f5e9; text-decoration: none; font-size: 13.5px;
+            border-left: 4px solid transparent; transition: 0.2s;
+        }
+        .nav-link:hover { background: #145c34; color: #fff; }
+        .nav-link.active { background: #145c34; color: #fff; border-left-color: #ff8200; font-weight: bold; }
+
+        .sidebar-footer {
+            margin-top: auto; padding: 15px; background: #08301a;
+            font-size: 11px; text-align: center; border-top: 1px solid #196b3d;
+        }
+        .sidebar-footer a { color: #a5d6a7; text-decoration: none; margin: 0 6px; }
+        .sidebar-footer a:hover { color: #ff8200; }
+
+        /* --- ZONE DE TRAVAIL DROITE --- */
+        .main-wrapper { margin-left: 270px; flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .topbar {
+            background: #fff; padding: 14px 25px; display: flex;
+            justify-content: space-between; align-items: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06); border-bottom: 2px solid #ff8200;
+            position: sticky; top: 0; z-index: 50;
+        }
+        .topbar-title { font-size: 17px; font-weight: bold; color: #0d4727; }
+        .workspace { padding: 25px; flex: 1; }
+
+        /* --- COMPOSANTS --- */
+        .card { background: #fff; border-radius: 8px; padding: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+        .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 22px; }
+        .btn { display: inline-block; padding: 8px 15px; border-radius: 5px; text-decoration: none; font-size: 13px; font-weight: bold; cursor: pointer; border: none; }
+        .btn-primary { background: #0d4727; color: #fff; }
+        .btn-primary:hover { background: #08301a; }
+        .btn-success { background: #1e8449; color: #fff; }
+        .btn-success:hover { background: #145a32; }
+        .btn-info { background: #ff8200; color: #fff; }
+        .btn-info:hover { background: #e67300; }
+        .btn-logout { background: #d35400; color: #fff; padding: 6px 12px; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .btn-logout:hover { background: #a04000; }
+
+        .alert { padding: 12px 16px; border-radius: 5px; margin-bottom: 18px; font-size: 14px; font-weight: 500; }
+        .alert-success { background: #d4edda; color: #155724; border-left: 4px solid #1e8449; }
+        .alert-error { background: #f8d7da; color: #721c24; border-left: 4px solid #dc3545; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13.5px; }
+        th { background: #0d4727; color: #fff; text-align: left; padding: 10px 12px; }
+        td { padding: 10px 12px; border-bottom: 1px solid #ecf0f1; }
+        tr:hover { background: #f1f8f4; }
+
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+        .form-group label { display: block; font-size: 12.5px; font-weight: bold; margin-bottom: 4px; color: #34495e; }
+        .form-group input, .form-group select { width: 100%; padding: 9px; border: 1px solid #ccc; border-radius: 5px; font-size: 13.5px; }
+    </style>
+</head>
+<body>
+
+<aside class="sidebar">
+    <div class="sidebar-header">
+        <img src="{% static 'registre/logo.png' %}" alt="Armoiries" onerror="this.style.display='none'">
+        <h2>République de Côte d'Ivoire</h2>
+        <div style="font-size: 11px; color: #ffffff; margin-top: 3px; text-transform: uppercase;">Système d'État Civil</div>
+        <p>{% if espace == 'NATIONAL' %}Base Centrale Nationale{% else %}Direction Régionale : {{ region_nom }}{% endif %}</p>
+    </div>
+
+    {% if espace == 'REGIONAL' %}
+        <div class="menu-section">Supervision Régionale</div>
+        <a href="{% url 'regional_dashboard' %}" class="nav-link {% if active_menu == 'reg_dashboard' %}active{% endif %}">📊 Tableau de bord Régional</a>
+        <a href="{% url 'regional_agents' %}" class="nav-link {% if active_menu == 'reg_agents' %}active{% endif %}">👥 Comptes Mairies & SP</a>
+        <a href="{% url 'regional_structures' %}" class="nav-link {% if active_menu == 'reg_structures' %}active{% endif %}">🏛️ Centres de la Région</a>
+        <a href="{% url 'importer_donnees_web' %}" class="nav-link">📥 Importer Sauvegarde USB</a>
+    {% else %}
+        <div class="menu-section">Administration Nationale</div>
+        <a href="{% url 'national_dashboard' %}" class="nav-link {% if active_menu == 'nat_dashboard' %}active{% endif %}">🌍 Tableau de bord National</a>
+        <a href="{% url 'national_regionaux' %}" class="nav-link {% if active_menu == 'nat_regionaux' %}active{% endif %}">👔 Admins Régionaux</a>
+        <a href="{% url 'dashboard' %}" class="nav-link">📋 Vue Opérationnelle (Actes)</a>
+        {% if request.user.is_superuser %}
+            <a href="/admin/" class="nav-link" target="_blank">⚙️ Super-Admin Django</a>
+        {% endif %}
+    {% endif %}
+
+    <div class="sidebar-footer">
+        <div>
+            <a href="{% url 'cgu' %}">CGU</a> •
+            <a href="{% url 'confidentialite' %}">Confidentialité</a>
+        </div>
+        <div style="margin-top: 6px; color: #a5d6a7;">
+            <strong style="color: #fff;">AppEtatCivil</strong> • © MGG Consulting
+        </div>
+    </div>
+</aside>
+
+<div class="main-wrapper">
+    <header class="topbar">
+        <div class="topbar-title">{% block page_title %}{% endblock %}</div>
+        <div style="display: flex; align-items: center; gap: 15px; font-size: 13px;">
+            <span>👤 <strong>{{ request.user.get_full_name|default:request.user.username }}</strong></span>
+            <form method="post" action="{% url 'logout' %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="btn-logout">Déconnexion</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="workspace">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+</body>
+</html>

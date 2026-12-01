@@ -1,0 +1,56 @@
+{% extends "registre/base_supervision.html" %}
+{% block page_title %}Base Centrale Nationale — Supervision Globale{% endblock %}
+
+{% block content %}
+<div class="grid-stats">
+    <div class="card" style="border-top: 4px solid #f39c12;"><div>Régions actives</div><h2 style="margin-top:8px; color:#d68910;">{{ total_regions }}</h2></div>
+    <div class="card" style="border-top: 4px solid #0b3d91;"><div>Centres d'État Civil</div><h2 style="margin-top:8px; color:#0b3d91;">{{ total_structures }}</h2></div>
+    <div class="card" style="border-top: 4px solid #27ae60;"><div>Total Naissances</div><h2 style="margin-top:8px; color:#27ae60;">{{ total_naissances }}</h2></div>
+    <div class="card" style="border-top: 4px solid #17a2b8;"><div>Total Mariages</div><h2 style="margin-top:8px; color:#17a2b8;">{{ total_mariages }}</h2></div>
+    <div class="card" style="border-top: 4px solid #5d6d7e;"><div>Total Décès</div><h2 style="margin-top:8px; color:#5d6d7e;">{{ total_deces }}</h2></div>
+</div>
+
+<div class="card">
+    <h3 style="margin-bottom: 12px;">🔍 Recherche Nationale d'un Acte de Naissance</h3>
+    <form method="get" style="display:flex; gap:10px; max-width:500px;">
+        <input type="text" name="q" value="{{ q }}" placeholder="Numéro d'acte, nom ou prénom..." style="flex:1; padding:9px; border:1px solid #ccc; border-radius:5px;">
+        <button type="submit" class="btn btn-primary">Rechercher</button>
+    </form>
+
+    {% if resultats_recherche is not None %}
+    <table>
+        <thead><tr><th>N° Acte</th><th>Nom & Prénoms</th><th>Date Naissance</th><th>Centre / Région</th></tr></thead>
+        <tbody>
+            {% for a in resultats_recherche %}
+            <tr>
+                <td><strong>{{ a.numero_registre }} / {{ a.annee_registre }}</strong></td>
+                <td>{{ a.nom_enfant }} {{ a.prenoms_enfant|default:"" }}</td>
+                <td>{{ a.date_naissance|default:"—" }}</td>
+                <td>{{ a.structure.nom_centre }} ({{ a.structure.region }})</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" style="text-align:center;">Aucun acte trouvé au niveau national.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>🌍 Répartition par Région</h3>
+    <table>
+        <thead><tr><th>Région</th><th>Centres</th><th>Naissances</th><th>Mariages</th><th>Décès</th></tr></thead>
+        <tbody>
+            {% for r in stats_regions %}
+            <tr>
+                <td><strong>{{ r.region }}</strong></td>
+                <td>{{ r.centres }}</td>
+                <td>{{ r.naissances }}</td>
+                <td>{{ r.mariages }}</td>
+                <td>{{ r.deces }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

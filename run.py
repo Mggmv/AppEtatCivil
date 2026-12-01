@@ -74,7 +74,7 @@ def start_django():
 def open_browser():
     time.sleep(3)
     try:
-        os.startfile('http://127.0.0.1:8026/admin/')
+        os.startfile('http://127.0.0.1:8026/connexion/')
     except Exception:
         pass
 

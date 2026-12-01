@@ -92,7 +92,8 @@
             </div>
             <div class="header-centre">
                 {% if s.commune and s.commune|lower != 'none' and s.logo %}
-                    <img src="{{ s.logo.url }}" alt="Logo Mairie">
+                    <img src="{{ s.logo.url }}" alt="Logo Mairie"
+                         onerror="this.onerror=null; this.src='{% static 'registre/logo.png' %}';">
                 {% else %}
                     <img src="{% static 'registre/logo.png' %}" alt="Logo CI">
                 {% endif %}

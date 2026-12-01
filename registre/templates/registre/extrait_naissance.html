@@ -93,7 +93,8 @@
                 {% if est_commune %}
                     <p class="txt-admin">COMMUNE DE {{ tutelle_nom }}</p>
                     {% if acte.structure.logo %}
-                        <img src="{{ acte.structure.logo.url }}" class="logo-embleme" alt="Logo Mairie">
+                        <img src="{{ acte.structure.logo.url }}" class="logo-embleme" alt="Logo Mairie"
+                             onerror="this.onerror=null; this.src='{% static 'registre/logo.png' %}';">
                     {% else %}
                         <img src="{% static 'registre/logo.png' %}" class="logo-embleme" alt="Armoiries CI">
                     {% endif %}
